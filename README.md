@@ -2,7 +2,7 @@
 
 Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para volar sobre ella y caminarla. Se abre en el navegador, sin instalar nada.
 
-**Estado: en construcción.** Esta es la base (relieve, costa, mar, imagen satelital, sol real). Siguen las casas, las vías, la vegetación y el Fuerte de San Fernando.
+**Estado: en construcción.** Ya están el relieve, la costa, el mar, la imagen satelital, el sol real, las 2.598 casas, las vías y la vegetación. Siguen el Fuerte de San Fernando, los muelles y más detalle en los barrios.
 
 ## Cómo se usa
 
@@ -11,16 +11,24 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 - **Sol**: la barra de abajo usa la posición real del sol en Cartagena (26 de diciembre de 2026).
 - **Imagen**: guarda la vista actual.
 
+## Qué se ve
+
+- **Casas**: cada una sale de su huella en el catastro de la tesis y se modela con geometría real: muros con zócalo, ventanas y puertas hundidas con jambas, marcos y alféizares, rejas de varilla, persianas y postigos de madera, aleros, cumbreras, y techos de zinc, teja o losa con parapeto. El color del techo es el que se ve desde el aire. La puerta mira a la vía más cercana y las paredes medianeras quedan ciegas. Los colores de pintura y el estilo de cada ventana son una interpretación (no hay fotos abiertas de las fachadas).
+- **Vegetación**: el bosque lejano usa imágenes de árboles escaneados; a menos de unos 50 m entran modelos 3D reales (Island Tree de Poly Haven) y palmas de coco modeladas en código, con sombra y brisa. Los árboles se colocan donde la imagen satelital muestra copa y junto a las casas.
+- **Mar**: color y espuma según la profundidad estimada.
+
 ## De dónde salen los datos
 
 - Imagen satelital: Esri World Imagery (Esri, Maxar, Earthstar Geographics y la comunidad GIS), uso académico con atribución.
 - Relieve: Terrain Tiles (Mapzen / AWS Open Data). Su resolución es de unos 30 m y puede errar varios metros en vertical.
 - Silueta de la isla: línea de costa de OpenStreetMap (© colaboradores de OpenStreetMap, ODbL), procesada en la tesis.
 - Construcciones, geomorfología, patrimonio y capas de erosión: tesis *Planificación y adaptación territorial frente a la pérdida de suelo costero en Tierra Bomba* (Alejandra Gómez, Ana Casas, 2026) y MIDAS (Alcaldía de Cartagena, INVEMAR).
-- Motor 3D: three.js (MIT). Texturas, cielos y árboles: Poly Haven y ambientCG (CC0).
+- Motor 3D: three.js (MIT). Árboles 3D: Island Tree 01 y 02 (Poly Haven, CC0). Texturas, cielos y árboles: Poly Haven y ambientCG (CC0).
 
 ## Límites
 
+- Las alturas de las casas son de referencia (una planta, o dos en las más grandes), no medidas.
+- Los árboles son una estimación a partir de la copa visible: no hay censo de la isla.
 - El fondo del mar y su profundidad son una estimación a partir de la distancia a la costa, no una batimetría.
 - No hay fotos abiertas de fachadas de la isla (Panoramax no tiene ninguna ahí); las casas se arman con materiales y proporciones, no con fotos de cada una.
 - Las imágenes satelitales tienen fecha propia; algo puede haber cambiado.

@@ -51,10 +51,22 @@ export class Agua {
             normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
           }`);
     };
-    this.malla = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), mat);
-    this.malla.rotation.x = -Math.PI / 2; this.malla.position.y = 0.0; this.malla.renderOrder = 2;
-    this.malla.position.set(0, 0, 0);
+    // anillos: triangulos pequenos cerca de la camara y enormes lejos
+    const SEG = 128, RINGS = 110, r0 = 3, r1 = 12000, pos = [], idx = [];
+    for (let r = 0; r <= RINGS; r++) {
+      const rad = r === 0 ? 0 : r0 * Math.pow(r1 / r0, (r - 1) / (RINGS - 1));
+      for (let s = 0; s < SEG; s++) { const a = (s / SEG) * Math.PI * 2; pos.push(Math.cos(a) * rad, 0, Math.sin(a) * rad); }
+    }
+    for (let r = 0; r < RINGS; r++) for (let s = 0; s < SEG; s++) {
+      const a = r * SEG + s, b = r * SEG + ((s + 1) % SEG), c = (r + 1) * SEG + s, d = (r + 1) * SEG + ((s + 1) % SEG);
+      idx.push(a, b, c, b, d, c);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    this.malla = new THREE.Mesh(g, mat); this.malla.renderOrder = 2; this.malla.frustumCulled = false;
     escena.add(this.malla);
   }
-  actualizar(t) { this.u.uTime.value = t; }
+  // A ras de suelo el horizonte esta a ~5 km: 12 km sobran y no hay artefacto de profundidad. Al subir, el anillo crece.
+  actualizar(t, cam) { this.u.uTime.value = t; if (!cam) return; const s = Math.max(1, Math.min(60, cam.position.y / 120)); this.malla.scale.set(s, 1, s); this.malla.position.set(cam.position.x, 0, cam.position.z); }
 }

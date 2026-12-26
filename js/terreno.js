@@ -51,6 +51,8 @@ export class Terreno {
           vec3 mod1 = mix(vec3(1.), clamp(d1, .25, 2.2), .62 * k);
           vec3 mod2 = mix(vec3(1.), clamp(d2, .4, 1.8), .45 * k2);
           diffuseColor.rgb *= mod1 * mod2;
+          // la imagen ya trae luz y sombra horneadas: se trata como albedo atenuado y calido para no duplicar la luz
+          diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.10)) * vec3(0.86, 0.82, 0.74);
         }`);
     };
     return mat;

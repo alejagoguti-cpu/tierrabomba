@@ -4,6 +4,9 @@ import { cargarGeo, G, aEscena, alturaEn, sol } from './geo.js';
 import { Terreno } from './terreno.js';
 import { Agua } from './agua.js';
 import { Controles } from './controles.js';
+import { Casas } from './casas.js';
+import { Vias } from './vias.js';
+import { Arboles } from './arboles.js';
 
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
@@ -23,7 +26,7 @@ async function iniciar() {
   dice('Leyendo el relieve…');
   await cargarGeo();
   const canvas = $('#c');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: !q.has('sinlog'), powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -43,7 +46,7 @@ async function iniciar() {
   const sc = luzSol.shadow.camera; sc.near = 1; sc.far = 900; sc.left = sc.bottom = -170; sc.right = sc.top = 170;
   luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.6;
   escena.add(luzSol, luzSol.target);
-  const hemi = new THREE.HemisphereLight(0xb8d4ff, 0x6b6a4a, 0.55); escena.add(hemi);
+  const hemi = new THREE.HemisphereLight(0xdde6ee, 0x8f7e5e, 0.55); escena.add(hemi);
   const pm = new THREE.PMREMGenerator(renderer);
   const sunV = new THREE.Vector3();
   const mundo = { hora: +(q.get('h') || 9.5), dia: new Date(Date.UTC(2026, 11, 26)) };
@@ -55,16 +58,16 @@ async function iniciar() {
     sunV.set(Math.sin(s.az) * Math.cos(s.el), Math.sin(s.el), -Math.cos(s.az) * Math.cos(s.el));
     su.sunPosition.value.copy(sunV);
     const el = Math.max(s.el, -0.1), dia = Math.min(1, Math.max(0, (Math.sin(el) + 0.06) / 0.5));
-    luzSol.intensity = 3.4 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.5 + (1 - dia) * 0.4, 0.55 + dia * 0.4);
-    hemi.intensity = 0.15 + 0.55 * dia;
+    luzSol.intensity = 2.5 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.5 + (1 - dia) * 0.4, 0.55 + dia * 0.4);
+    hemi.intensity = 0.10 + 0.42 * dia;
     escena.fog.color.setRGB(0.66 * dia + 0.03, 0.77 * dia + 0.04, 0.86 * dia + 0.07);
-    renderer.toneMappingExposure = 0.28 + 0.3 * dia;
+    renderer.toneMappingExposure = 0.2 + 0.2 * dia;
     clearTimeout(pmTimer);
     pmTimer = setTimeout(() => {
       const ant = escena.environment;
       const esc = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); esc.add(sk);
       Object.keys(su).forEach(k => { sk.material.uniforms[k].value = su[k].value; });
-      const rt = pm.fromScene(esc); escena.environment = rt.texture; escena.environmentIntensity = 0.6 + 0.5 * dia;
+      const rt = pm.fromScene(esc); escena.environment = rt.texture; escena.environmentIntensity = 0.35 + 0.3 * dia;
       if (ant && escena.userData.rt) escena.userData.rt.dispose(); escena.userData.rt = rt;
       sk.material.dispose();
     }, 120);
@@ -74,8 +77,14 @@ async function iniciar() {
   dice('Armando el relieve…');
   const terreno = new Terreno(escena, renderer);
   const agua = new Agua(escena);
+  dice('Levantando las casas…');
+  const [casasD, viasD] = await Promise.all([fetch('datos/casas.json').then(r => r.json()), fetch('datos/vias.json').then(r => r.json())]);
+  const casas = new Casas(escena, casasD, viasD);
+  const vias = new Vias(escena, viasD);
+  const arboles = new Arboles(escena, renderer, { sol: luzSol, hemi });
   const ctl = new Controles(cam, canvas, terreno);
-  const mundoObj = { escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
+  ctl.colision = (a, b, c, d) => casas.colision(a, b, c, d);
+  const mundoObj = { vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 
   // sombra: sigue a la camara (solo cuando esta cerca del suelo)
   function sombra() {
@@ -107,7 +116,7 @@ async function iniciar() {
   let t0 = performance.now(), tt = 0, ya = false;
   function cuadro(dtForzado) {
     const t1 = performance.now(); const dt = dtForzado ?? Math.min(0.1, (t1 - t0) / 1000); t0 = t1; tt += dt;
-    ctl.actualizar(dt); terreno.actualizar(cam, dt); agua.actualizar(tt); sombra();
+    ctl.actualizar(dt); terreno.actualizar(cam, dt); agua.actualizar(tt, cam); arboles.actualizar(cam, dt); sombra();
     renderer.render(escena, cam);
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }
@@ -117,6 +126,9 @@ async function iniciar() {
     M: mundoObj, cuadro,
     poner(ojo, mira) { ctl.anim = null; ctl.modo = 'vuelo'; const o = new THREE.Vector3(...ojo), m = new THREE.Vector3(...mira); ctl.t.copy(m); const d = o.clone().sub(m); ctl.dist = d.length(); ctl.yaw = Math.atan2(d.x, d.z); ctl.pitch = Math.asin(d.y / ctl.dist); },
     irA(i) { const L = LUGARES[i]; const [x, z] = aEscena(L[1], L[2]); ctl.t.set(x, 0, z); ctl.dist = L[3]; ctl.yaw = L[4]; ctl.pitch = L[5]; },
+    verCasa(k, dist = 9, alto = 1.7) { const c = casas.lista[k]; const [x, z] = c.pts[0]; let cx = 0, cz = 0; c.pts.forEach(p => { cx += p[0]; cz += p[1]; }); cx /= c.pts.length; cz /= c.pts.length;
+      const [d, vx, vz] = casas.cercaVia(cx, cz, 80); let dx = (d < 1e8 ? vx - cx : 1), dz = (d < 1e8 ? vz - cz : 0); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      ctl.caminar(cx + dx * dist, cz + dz * dist); ctl.yaw = Math.atan2(dx, dz); ctl.pitch = 0.02; return [cx, cz, c.ar, casas.triangulos]; },
     caminarEn(lon, lat, yaw = 0) { const [x, z] = aEscena(lon, lat); ctl.caminar(x, z); ctl.yaw = yaw; },
   };
   dice('');
