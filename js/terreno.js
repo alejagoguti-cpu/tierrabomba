@@ -57,8 +57,8 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
           float s1 = smoothstep(0.40, 0.66, m1), s3 = smoothstep(0.4, 0.62, m3);
           vec3 cA = pC(25, g1), cB = pC(7, g2);
           float lA = lumOf(cA) / uLumA[25], lB = lumOf(cB) / uLumA[7];
-          vec3 suelo = mix(vec3(0.47, 0.38, 0.25) * clamp(pow(lA, 1.25), 0.35, 1.9), vec3(0.33, 0.28, 0.20) * clamp(pow(lB, 1.2), 0.3, 2.0), s1);
-          suelo = mix(suelo, vec3(0.24, 0.17, 0.10) * clamp(lA, 0.4, 1.7), smoothstep(0.5, 0.72, grande));
+          vec3 suelo = mix(vec3(0.66, 0.43, 0.22) * clamp(pow(lA, 1.25), 0.35, 1.9), vec3(0.46, 0.36, 0.22) * clamp(pow(lB, 1.2), 0.3, 2.0), s1);
+          suelo = mix(suelo, vec3(0.36, 0.23, 0.12) * clamp(lA, 0.4, 1.7), smoothstep(0.5, 0.72, grande));
           float hoja = lumOf(pC(20, h1)) / uLumA[20] * (1.0 - s3) + lumOf(pC(10, h2)) / uLumA[10] * s3;      // el relieve de la foto, en verde
           vec3 monte = mix(vec3(0.045, 0.085, 0.022), vec3(0.135, 0.150, 0.050), smoothstep(0.25, 0.75, grande * 0.6 + vnT(vWXZ * 0.07) * 0.4)) * clamp(pow(hoja, 0.9), 0.35, 1.8);
           monte = mix(monte, pC(20, h1) * 1.6, 0.35 * cerca);

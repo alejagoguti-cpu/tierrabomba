@@ -6,11 +6,10 @@ export const SITIOS = [
   { tipo: 'colegio', nombre: 'INSTITUCIÓN ETNOEDUCATIVA DE TIERRA BOMBA', corto: 'Colegio de Tierra Bomba', ll: [-75.54912, 10.36418] },
   { tipo: 'colegio', nombre: 'INSTITUCIÓN EDUCATIVA ASISCLO DE ÁVILA TORRES', corto: 'Colegio Asisclo (Bocachica)', ll: [-75.5796, 10.32497] },
   { tipo: 'colegio', nombre: 'GIMNASIO CRISTIANO DE BOCACHICA', corto: 'Gimnasio Cristiano (Bocachica)', ll: [-75.58198, 10.32393] },
-  { tipo: 'colegio', nombre: 'INSTITUCIÓN EDUCATIVA SAN JOSÉ DE CAÑO DEL ORO', corto: 'Colegio de Caño del Oro', ll: [-75.54434, 10.34222] },
+  { tipo: 'colegio', nombre: 'INSTITUCIÓN EDUCATIVA SAN JOSÉ DE CAÑO DEL ORO', corto: 'Colegio de Caño del Oro', ll: [-75.54434, 10.34222], xz: [2458, -488], color: [0.80, 0.48, 0.03] },
   { tipo: 'colegio', nombre: 'FUNDACIÓN AMIGOS DEL MAR', corto: 'Fundación Amigos del Mar', ll: [-75.57528, 10.37778] },
-  { tipo: 'iglesia', corto: 'Iglesia de Caño del Oro', ll: [-75.54525, 10.34286] },
   { tipo: 'cancha', corto: 'Cancha de Tierrabomba', ll: [-75.55451, 10.36516] },
-  { tipo: 'cancha', corto: 'Cancha de Caño del Oro', ll: [-75.54567, 10.34252] },
+  { tipo: 'cancha', corto: 'Placa de Caño del Oro', ll: [-75.54567, 10.34252], xz: [2303, -516], placa: true },
   { tipo: 'cancha', corto: 'Cancha sur de Caño del Oro', ll: [-75.54869, 10.33812] },
 ];
 const MEDIO = { colegio: [15, 13], iglesia: [7, 11], cancha: [20, 13] };
@@ -20,7 +19,7 @@ const P = (S, u, v) => [S.x + S.ux * u + S.vx * v, S.z + S.uz * u + S.vz * v];
 // ubica cada sitio mirando a la calle, quita las casas que estorban y agrega aulas e iglesia como construcciones
 export function preparar(casas, vias, veto = () => false) {
   for (const S of SITIOS) {
-    [S.x, S.z] = aEscena(...S.ll); [S.hu, S.hv] = MEDIO[S.tipo];
+    [S.x, S.z] = S.xz || aEscena(...S.ll); [S.hu, S.hv] = S.placa ? [10, 7] : MEDIO[S.tipo];
     let md = 1e9, dx = 1, dz = 0, px = S.x, pz = S.z - 1;
     for (const v of vias) for (let k = 0; k + 3 < v.p.length; k += 2) {
       const ax = v.p[k] / 10, az = v.p[k + 1] / 10, bx = v.p[k + 2] / 10, bz = v.p[k + 3] / 10, ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez; if (L < 9) continue;
@@ -30,13 +29,13 @@ export function preparar(casas, vias, veto = () => false) {
     // v se aleja de la calle
     let vx = -dz, vz = dx; if ((S.x - px) * vx + (S.z - pz) * vz < 0) { vx = -vx; vz = -vz; }
     Object.assign(S, { ux: dx, uz: dz, vx, vz });
-    if (md < S.hv + 3 && md > 0.1) { const corre = S.hv + 3 - md; S.x += vx * corre; S.z += vz * corre; }   // que no quede encima de la calle
+    if (!S.xz && md < S.hv + 3 && md > 0.1) { const corre = S.hv + 3 - md; S.x += vx * corre; S.z += vz * corre; }   // que no quede encima de la calle
   }
   const dentro = (x, z) => SITIOS.some(S => Math.abs((x - S.x) * S.ux + (z - S.z) * S.uz) < S.hu + 4 && Math.abs((x - S.x) * S.vx + (z - S.z) * S.vz) < S.hv + 4);
   const quedan = casas.filter(d => { let x = 0, z = 0; for (let k = 0; k < d.p.length; k += 2) { x += d.p[k]; z += d.p[k + 1]; } const n = d.p.length / 2; return !dentro(x / n / 10, z / n / 10) && !veto(x / n / 10, z / n / 10); });
   const obra = (S, u, v, ancho, fondo, tipo) => {
     const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => P(S, u + a * ancho / 2, v + b * fondo / 2));
-    quedan.push({ p: q.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]), c: [170, 170, 170], s: 1, a: ancho * fondo, tipo, f: [-S.vx, -S.vz] });
+    quedan.push({ p: q.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]), c: [170, 170, 170], s: 1, a: ancho * fondo, tipo, f: [-S.vx, -S.vz], color: S.color });
   };
   for (const S of SITIOS) {
     if (S.tipo === 'colegio') { obra(S, -1, 7.5, 21, 7, 'aula'); obra(S, 10.5, -2.5, 7, 9.5, 'aula'); }
@@ -85,8 +84,8 @@ export function construir(escena, casas) {
       const mb = new THREE.Mesh(gb, new THREE.MeshStandardMaterial({ map: bandera, side: THREE.DoubleSide, roughness: 0.8 })); mb.position.set(fx, y + 5.4, fz); mb.rotation.y = giro; G.add(mb);
     }
     if (S.tipo === 'cancha') {
-      const w = 34, d = 20;
-      const pasto = lienzo(1024, 600, (g, W, H) => { g.fillStyle = '#3f7a35'; g.fillRect(0, 0, W, H); for (let i = 0; i < 90000; i++) { g.fillStyle = azar(i, 1) < 0.5 ? 'rgba(150,190,90,.35)' : 'rgba(20,45,15,.4)'; g.fillRect(azar(i, 2) * W, azar(i, 3) * H, 1.4, 3); } for (let i = 0; i < 10; i += 2) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(i * W / 10, 0, W / 10, H); }
+      const w = S.placa ? 18 : 34, d = S.placa ? 11 : 20;
+      const pasto = lienzo(1024, 600, (g, W, H) => { g.fillStyle = S.placa ? '#b9b2a0' : '#3f7a35'; g.fillRect(0, 0, W, H); for (let i = 0; i < 90000; i++) { g.fillStyle = S.placa ? 'rgba(90,80,65,.18)' : azar(i, 1) < 0.5 ? 'rgba(150,190,90,.35)' : 'rgba(20,45,15,.4)'; g.fillRect(azar(i, 2) * W, azar(i, 3) * H, 1.4, 3); } for (let i = 0; i < 10; i += 2) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(i * W / 10, 0, W / 10, H); }
         g.strokeStyle = '#e8e8e2'; g.lineWidth = 5; g.strokeRect(22, 22, W - 44, H - 44); g.beginPath(); g.moveTo(W / 2, 22); g.lineTo(W / 2, H - 22); g.stroke(); g.beginPath(); g.arc(W / 2, H / 2, 82, 0, 7); g.stroke(); for (const x of [22, W - 172]) g.strokeRect(x, H / 2 - 130, 150, 260); mancha(g, W, H, 700, 9); });
       const g = new THREE.PlaneGeometry(w, d, 34, 20), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const [x, z] = P(S, p.getX(i), p.getY(i)); p.setXYZ(i, x, h(x, z) + 0.07, z); }
       g.computeVertexNormals(); const nrm = g.attributes.normal; if (nrm.getY(0) < 0) for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
@@ -101,16 +100,18 @@ export function construir(escena, casas) {
       // malla metálica verde de 3 m, con un paso en el frente
       const barras = [];
       for (const [a, b] of [[[-u, -v], [-2, -v]], [[2, -v], [u, -v]], [[u, -v], [u, v]], [[u, v], [-u, v]], [[-u, v], [-u, -v]]]) tramo(a, b, (p, q) => {
-        const y = h(...p); tubo(G, verde, [p[0], y, p[1]], [p[0], y + 3.1, p[1]], 0.04);
+        const y = h(...p); const verde = S.placa ? azul : est('#2e6b48'); tubo(G, verde, [p[0], y, p[1]], [p[0], y + 3.1, p[1]], 0.04);
         for (let k = 0; k < 16; k++) { const t = k / 16, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; barras.push([x, h(x, z) + 1.55, z]); }
         for (const alt of [0.25, 1.1, 2.05, 2.95]) tubo(G, verde, [p[0], h(...p) + alt, p[1]], [q[0], h(...q) + alt, q[1]], 0.012);
         casas.bardas.push([p[0], p[1], q[0], q[1]]);
       });
       const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.006, 0.006, 3, 5), verde, barras.length), M = new THREE.Matrix4(); barras.forEach((b, i) => im.setMatrixAt(i, M.makeTranslation(...b))); im.computeBoundingSphere(); G.add(im);
       // gradería con techo de lámina
+      if (!S.placa) {
       for (let k = 0; k < 3; k++) tramo([-9, d / 2 + 0.55 + k * 0.6], [9, d / 2 + 0.55 + k * 0.6], (p, q, L, ang) => { const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2; caja(G, k ? cemento : verde, L + 0.01, 0.36 * (k + 1), 0.6, mx, h(mx, mz) + 0.18 * (k + 1), mz, ang); });
       for (const a of [-9, -3, 3, 9]) for (const b of [d / 2 + 0.3, d / 2 + 2.3]) { const [x, z] = P(S, a, b), y = h(x, z); tubo(G, blanco, [x, y, z], [x, y + (b > d / 2 + 1 ? 3.5 : 3.0), z], 0.05); }
       tramo([-9.4, d / 2 + 1.3], [9.4, d / 2 + 1.3], (p, q, L, ang) => { const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, m = caja(G, zinc, L + 0.02, 0.05, 2.6, mx, h(mx, mz) + 3.28, mz, ang); m.rotateX(Math.atan2(0.5, 2) * ((Math.cos(ang) * S.vz - -Math.sin(ang) * S.vx) > 0 ? -1 : 1)); m.updateMatrix(); });
+      }
     }
   }
   return (cam) => { for (const G of grupos) G.visible = Math.hypot(G.userData.x - cam.position.x, G.userData.z - cam.position.z) < 700; };

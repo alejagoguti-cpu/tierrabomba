@@ -10,8 +10,11 @@ import { Vias } from './vias.js';
 import { Interiores } from './interiores.js';
 import { Calle } from './calle.js';
 import { cargarFuertes } from './fuerte.js';
+import { Cano, ocupaCano } from './cano.js';
 import { preparar, construir, enSitio, SITIOS } from './equip.js';
 import { Vida } from './vida.js';
+import { sembrarMonte } from './monte.js';
+import { Lanchas } from './lanchas.js';
 import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
 import { cargarPBR } from './pbr.js';
@@ -84,7 +87,7 @@ async function iniciar() {
     escena.backgroundRotation.set(0, giro, 0); escena.environmentRotation.set(0, giro, 0);
     escena.backgroundIntensity = 0.12 + 0.95 * dia; escena.environmentIntensity = 0.14 + 0.98 * dia;
     escena.fog.color.setRGB(0.52 * dia + 0.02, 0.57 * dia + 0.03, 0.63 * dia + 0.05);
-    renderer.toneMappingExposure = 0.34 + 0.16 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
+    renderer.toneMappingExposure = 0.42 + 0.27 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
   }
   ponerSol();
 
@@ -94,19 +97,23 @@ async function iniciar() {
   dice('Levantando las casas…');
   const [casasD, viasD] = await Promise.all([fetch('datos/casas.json').then(r => r.json()), fetch('datos/vias.json').then(r => r.json())]);
   const fuertes = await cargarFuertes(escena);
-  const casas = new Casas(escena, preparar(casasD, viasD, (x, z) => fuertes.contiene(x, z)), viasD);
+  const casas = new Casas(escena, preparar(casasD, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)), viasD);
   const verSitios = construir(escena, casas);
+  const cano = new Cano(escena); casas.bardas.push(...cano.muros);
   casas.bardas.push(...fuertes.muros); fuertes.muros = { push: (m) => casas.bardas.push(m) };
   const vias = new Vias(escena, viasD, casas);
   const arboles = new Arboles(escena, renderer, { sol: luzSol, hemi });
-  arboles.veto = (x, z) => enSitio(x, z) || fuertes.contiene(x, z);
+  arboles.veto = (x, z) => enSitio(x, z) || fuertes.contiene(x, z) || ocupaCano(x, z);
   const ctl = new Controles(cam, canvas, terreno);
   ctl.colision = (a, b, c, d) => casas.colision(a, b, c, d);
   const interiores = new Interiores(escena, casas);
-  ctl.piso = (x, z) => fuertes.suelo(x, z) ?? interiores.suelo(x, z);
+  ctl.piso = (x, z) => fuertes.suelo(x, z) ?? cano.suelo(x, z) ?? interiores.suelo(x, z);
   const calle = new Calle(escena, casas, viasD);
   vias.andenes(calle.zx, calle.zz, calle.R);
   const vida = new Vida(escena, casas, viasD);
+  arboles.agregar(sembrarMonte(casas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)));
+  const muellesD = await (await fetch('datos/muelles.json')).json();
+  const lanchas = new Lanchas(escena, casas, muellesD, (x, z) => fuertes.contiene(x, z));
   const mundoObj = { fuertes, vida, calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 
   // sombra: sigue a la camara (solo cuando esta cerca del suelo)
@@ -120,7 +127,7 @@ async function iniciar() {
     luzSol.target.position.set(fx, Math.max(alturaEn(fx, fz), 0), fz); luzSol.target.updateMatrixWorld();
   }
 
-  const pintar = () => { if (ctl.modo === 'caminar' && !q.has('plano')) { acabado.U.uExp.value = renderer.toneMappingExposure * 2.6; acabado.dibujar(escena, cam); renderer.setRenderTarget(null); } else renderer.render(escena, cam); };
+  const pintar = () => { if (ctl.modo === 'caminar' && !q.has('plano')) { acabado.U.uExp.value = renderer.toneMappingExposure * 2.15; acabado.dibujar(escena, cam); renderer.setRenderTarget(null); } else renderer.render(escena, cam); };
 
   // vista inicial
   const [lx, lz] = aEscena(LUGARES[0][1], LUGARES[0][2]);
@@ -130,6 +137,7 @@ async function iniciar() {
   // interfaz
   for (const S of SITIOS) LUGARES.push([S.corto, S.ll[0], S.ll[1], S.tipo === 'cancha' ? 75 : 55, Math.atan2(-S.vx, -S.vz) + 0.45, 0.42]);
   for (const f of fuertes.lista) LUGARES.push([f.corto, ...f.p.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]).map(v => v / f.p.length), f.patio ? 150 : 110, 1.1, 0.55, true, f.patio ? [f.x + 4, f.z + 16, 0.3] : null]);
+  LUGARES.push(['Iglesia de Caño del Oro', 2344, -549, 45, -0.66, 0.42, true], ['Ruina gótica (Caño del Oro)', 2486, -538, 40, 1.45, 0.2, true]);
   const sel = $('#lugares');
   LUGARES.forEach((L, i) => { const o = document.createElement('option'); o.value = i; o.textContent = L[0]; sel.appendChild(o); });
   sel.addEventListener('change', () => { const L = LUGARES[+sel.value]; const [x, z] = L[6] ? [L[1], L[2]] : aEscena(L[1], L[2]); if (ctl.modo === 'caminar') ctl.volar(); ctl.irA(x, z, L[3], L[4], L[5], 2.4); sel.blur(); if (L[7]) { setTimeout(() => { ctl.caminar(L[7][0], L[7][1]); ctl.yaw = L[7][2]; }, 2600); } });
@@ -149,14 +157,14 @@ async function iniciar() {
     const enCasa = ctl.modo === 'caminar' && interiores.suelo(cam.position.x, cam.position.z) !== null;
     if (ctl.modo === 'caminar') interiores.actualizar(cam.position.x, cam.position.z, dt);
     ojo += ((enCasa ? 1.75 : 1) - ojo) * Math.min(1, dt * 2.5);      // el ojo se acostumbra a la penumbra
-    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam); verSitios(cam); fuertes.actualizar(cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
+    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam); verSitios(cam); fuertes.actualizar(cam); cano.actualizar(cam); lanchas.actualizar(tt, cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
     pintar();
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, fuertes.suelo(cam.position.x, cam.position.z) ?? alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }
   }
   renderer.setAnimationLoop(() => cuadro());
   window.__visor = {
-    M: mundoObj, cuadro,
+    M: mundoObj, cuadro, lanchas,
     poner(ojo, mira) { ctl.anim = null; ctl.modo = 'vuelo'; const o = new THREE.Vector3(...ojo), m = new THREE.Vector3(...mira); ctl.t.copy(m); const d = o.clone().sub(m); ctl.dist = d.length(); ctl.yaw = Math.atan2(d.x, d.z); ctl.pitch = Math.asin(d.y / ctl.dist); },
     irA(i) { const L = LUGARES[i]; const [x, z] = L[6] ? [L[1], L[2]] : aEscena(L[1], L[2]); ctl.t.set(x, 0, z); ctl.dist = L[3]; ctl.yaw = L[4]; ctl.pitch = L[5]; },
     verCasa(k, dist = 9, alto = 1.7) { const c = casas.lista[k]; const [x, z] = c.pts[0]; let cx = 0, cz = 0; c.pts.forEach(p => { cx += p[0]; cz += p[1]; }); cx /= c.pts.length; cz /= c.pts.length;

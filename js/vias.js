@@ -58,7 +58,7 @@ export class Vias {
             const e = 1.2; const hx = alturaEn(x + e, z) - alturaEn(x - e, z), hz = alturaEn(x, z + e) - alturaEn(x, z - e); const nl = Math.hypot(hx, 2 * e, hz);
             nor.push(-hx / nl, (2 * e) / nl, -hz / nl); uv.push(x * 0.32, z * 0.32); col.push(cf[0], cf[1], cf[2]); al.push(alfa[q]);
           }
-          if (i > 0) { const a0 = base + (i - 1) * 4, b0 = base + i * 4; for (let q = 0; q < 3; q++) { idx.push(a0 + q, b0 + q, b0 + q + 1, a0 + q, b0 + q + 1, a0 + q + 1); } }
+          if (i > 0) { const a0 = base + (i - 1) * 4, b0 = base + i * 4; for (let q = 0; q < 3; q++) { idx.push(a0 + q, b0 + q + 1, b0 + q, a0 + q, a0 + q + 1, b0 + q + 1); } }
         }
       }
       if (!pos.length) continue;
@@ -102,7 +102,8 @@ export class Vias {
     m.onBeforeCompile = (sh) => {
       unifPBR(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvm; varying vec2 vU; varying vec3 vWa;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = uvm; vWa = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vU; varying vec3 vWa;\n${PBR_GLSL}`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
+        .replace('#include <common>', `#include <common>\nvarying vec2 vU; varying vec3 vWa;\n${PBR_GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 cc = pC(21, vWa.xz * 0.5 + vWa.y);
         diffuseColor.rgb = vec3(0.40, 0.37, 0.30) * clamp(pow(lumOf(cc) / uLumA[21], 0.8), 0.4, 1.5);
@@ -112,7 +113,7 @@ export class Vias {
   }
 
   material(capa) {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, depthWrite: false });
     m.customProgramCacheKey = () => 'vias-arena-' + capa;
     m.onBeforeCompile = (sh) => {
       unifPBR(sh);
@@ -133,11 +134,11 @@ float vnV(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); r
         float kv = 1.0 - smoothstep(25.0, 260.0, dfar);
         diffuseColor.rgb *= mix(1.0, clamp(lumOf(rC) / uLumA[${capa}], 0.45, 1.7), 0.9 * kv);
         float cerca = 1.0;
-        float arenoso = ${capa === 7 ? '1.0' : 'smoothstep(0.50, 0.68, vnV(vWw.xz * 0.3 + 2.0) * 0.65 + vnV(vWw.xz * 2.1) * 0.35)'};
+        float arenoso = ${capa === 7 ? '1.0' : 'smoothstep(0.34, 0.55, vnV(vWw.xz * 0.3 + 2.0) * 0.65 + vnV(vWw.xz * 2.1) * 0.35)'};
         vec3 cc = pC(21, vWw.xz * 0.4), ca = pC(25, vWw.xz * 0.45), nb = mix(pN(21, vWw.xz * 0.4), pN(25, vWw.xz * 0.45), arenoso);
         vec3 cemento = vec3(0.42, 0.39, 0.32) * clamp(pow(lumOf(cc) / uLumA[21], 0.55), 0.55, 1.35);
         vec2 losa = abs(fract(vWw.xz / 3.0) - 0.5) * 3.0; cemento *= 1.0 - 0.35 * (1.0 - smoothstep(0.004, 0.018, min(losa.x, losa.y)));
-        vec3 arena = vec3(0.45, 0.36, 0.24) * clamp(pow(lumOf(ca) / uLumA[25], 1.25), 0.35, 1.9);
+        vec3 arena = vec3(0.55, 0.37, 0.20) * clamp(pow(lumOf(ca) / uLumA[25], 1.25), 0.35, 1.9);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(cemento, arena, arenoso), cerca);
         diffuseColor.a *= smoothstep(0.0, 1.0, vA) * (1.0 - 0.75 * smoothstep(140.0, 650.0, dfar));`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
