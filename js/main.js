@@ -11,7 +11,7 @@ import { Interiores } from './interiores.js';
 import { Calle } from './calle.js';
 import { cargarFuertes } from './fuerte.js';
 import { Cano, ocupaCano } from './cano.js';
-import { Pueblo, ocupaPueblo, obrasPueblo } from './pueblo.js';
+import { Pueblo, ocupaPueblo, obrasPueblo, MUELLE } from './pueblo.js';
 import { estudiantes } from './colegio.js';
 import { separar } from './separar.js';
 import { cargarCiudad } from './ciudad.js';
@@ -22,6 +22,7 @@ import { sembrarMonte } from './monte.js';
 import { Lanchas } from './lanchas.js';
 import { Rapidas } from './rapidas.js';
 import { Porches } from './porches.js';
+import { ferry } from './ferry.js';
 import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
 import { PUNTOS, crearRotulos } from './rotulos.js';
@@ -150,6 +151,7 @@ async function iniciar() {
   const lanchas = new Lanchas(escena, casas, muellesD, (x, z) => fuertes.contiene(x, z));
   for (const t of lanchas.tripulacion) vida.agregar(...t);
   const rapidas = new Rapidas(escena, vida);
+  { const { a, b } = MUELLE, g = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); ferry(escena, vida, b[0] + 9, b[1] + 1.5, g); }
   const porches = new Porches(escena, casas, viasD, vida);
   const mundoObj = { fuertes, vida, calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 

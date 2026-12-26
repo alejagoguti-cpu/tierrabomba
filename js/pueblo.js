@@ -9,7 +9,7 @@ import { fusionar } from './fusionar.js';
 import { ESPOLONES_BC } from './bocachica.js';
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
-const MUELLE = { a: [-856, -4558], b: [-787, -4569] }, BODEGA = { x: -879, z: -4550, a: -Math.PI / 2 };
+export const MUELLE = { a: [-856, -4558], b: [-787, -4569] }, BODEGA = { x: -879, z: -4550, a: -Math.PI / 2 };
 const ESPOLONES = [[[-948, -4864], [-808, -4780]], [[-808, -4780], [-709, -4721]], [[-770, -4542], [-709, -4466]], [[-672, -4417], [-589, -4336]], [[-533, -4320], [-585, -4242]], [[-405, -4126], [-271, -4034]], [[-842, -4588], [-795, -4596]]];     // el último, el de al lado del muelle
 const CAMPO = { x: -1095, z: -4297, a: 0.66, w: 78, d: 58 };     // cancha grande de tierra
 // las dos canchas junto al mar, con el giro y el tamaño que se ven en la foto aérea
@@ -25,7 +25,7 @@ export const ocupaPueblo = (x, z) => Math.hypot(x - PLANTA.x, z - PLANTA.z) < 21
 export class Pueblo {
   constructor(escena) {
     this.grupo = new THREE.Group(); escena.add(this.grupo); this.muros = [];
-    this.piedras(); this.muelle(); this.bodega(); this.matorral(); this.campo(); this.pasarela(); this.barcos(); this.canchas(); this.colegio(); this.bienvenida(); fusionar(this.grupo);
+    this.piedras(); this.muelle(); this.bodega(); this.matorral(); this.campo(); this.pasarela(); this.canchas(); this.colegio(); this.bienvenida(); fusionar(this.grupo);
   }
   suelo(x, z) {
     const { a, b } = MUELLE, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), u = ((x - a[0]) * dx + (z - a[1]) * dz) / L, o = ((x - a[0]) * -dz + (z - a[1]) * dx) / L;
@@ -78,25 +78,6 @@ export class Pueblo {
     }
     const e = V(u0 - 1.4, 0, 0.5); this.poner(new THREE.BoxGeometry(3.2, 1.7, 3.0), concreto, e.x, e.y, e.z, Math.atan2(-dz, dx));
     for (let u = 8; u < L; u += 14) { viga(V(u, 1.75, 0.5), V(u, 1.75, 3.6), 0.05); viga(V(u, 1.75, 3.6), V(u, 1.0, 3.8), 0.04); const f = V(u, 0.85, 3.78); this.poner(new THREE.BoxGeometry(0.5, 0.07, 0.22), blanco, f.x, f.y, f.z, Math.atan2(-dz, dx)); }
-  }
-
-  // el ferry azul al final del muelle y la lancha blanca de cabina junto al espolón
-  barcos() {
-    const mat = (c, r = 0.35) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.15 });
-    const azul = mat('#1d5a78'), blanco = mat('#e3e2dc'), vidrio = mat('#1c262e', 0.1), negro = mat('#17181a', 0.6);
-    const barco = (x, z, giro, L, B, H, casco, cab) => {
-      const c = Math.cos(giro), s = Math.sin(giro), P = (u, v) => [x + c * u + s * v, z - s * u + c * v];
-      const planta = (k) => { const f = new THREE.Shape(); f.moveTo(-L / 2, -B / 2 * k); f.lineTo(L * 0.2, -B / 2 * k); f.quadraticCurveTo(L * 0.42, -B / 2 * k, L / 2, 0); f.quadraticCurveTo(L * 0.42, B / 2 * k, L * 0.2, B / 2 * k); f.lineTo(-L / 2, B / 2 * k); return f; };
-      const capa = (m, k, y0, h) => this.poner(new THREE.ExtrudeGeometry(planta(k), { depth: h, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, curveSegments: 14 }).rotateX(-Math.PI / 2), m, x, y0, z, giro);
-      capa(negro, 0.9, -0.3, 0.45); capa(casco, 1, 0.15, H); capa(blanco, 1.03, 0.15 + H, 0.1);
-      const caja = (m, w, h, d, u, y, v = 0) => { const [px, pz] = P(u, v); this.poner(new THREE.BoxGeometry(w, h, d), m, px, y, pz, giro); };
-      for (let k = 0; k < cab.length; k++) { const [u, w, h, d] = cab[k], y0 = 0.33 + H + cab.slice(0, k).reduce((t, q) => t + q[2] + 0.12, 0); caja(blanco, w, h, d, u, y0 + h / 2); caja(vidrio, w * 0.94, h * 0.45, d + 0.04, u, y0 + h * 0.62); caja(vidrio, w + 0.04, h * 0.45, d * 0.86, u, y0 + h * 0.62); caja(blanco, w + 0.5, 0.09, d + 0.4, u, y0 + h + 0.05); }
-      for (const v of [-B / 2 + 0.1, B / 2 - 0.1]) { caja(blanco, L * 0.6, 0.04, 0.04, -L * 0.15, 1.2 + H, v); for (let u = -L * 0.45; u <= L * 0.15; u += 1.4) caja(blanco, 0.04, 0.9, 0.04, u, 0.75 + H, v); }
-    };
-    const { a, b } = MUELLE, giro = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    barco(b[0] + 8, b[1] + 1.5, giro, 14, 4.2, 1.1, azul, [[-1.5, 7.5, 1.9, 3.2], [-2.5, 3.5, 1.3, 2.4]]);
-    barco(-800, -4603, giro + 0.4, 9, 2.8, 0.75, blanco, [[-0.8, 2.4, 1.3, 1.8]]);
-    void L;
   }
 
   canchas() {
