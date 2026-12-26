@@ -43,6 +43,7 @@ async function iniciar() {
   for (const f of await (await fetch('datos/fuertes.json')).json()) if (f.caja) nivelar(f.caja, f.tierra);
   aplanar(2334, -541, 36);   // plaza de la iglesia de Caño del Oro
   barrancos();
+  aplanar(-1022, -4728, 46, 26);   // patio del colegio de Tierra Bomba
   dice('Cargando materiales…');
   await cargarPBR();
   const canvas = $('#c');
@@ -158,7 +159,8 @@ async function iniciar() {
   // interfaz
   for (const S of SITIOS) LUGARES.push([S.corto, ...(S.xz ? [S.x, S.z] : S.ll), S.tipo === 'cancha' ? 75 : 55, Math.atan2(-S.vx, -S.vz) + 0.45, 0.42, !!S.xz]);
   for (const f of fuertes.lista) LUGARES.push([f.corto, ...f.p.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]).map(v => v / f.p.length), f.patio ? 150 : 110, 1.1, 0.55, true, f.patio ? [f.x + 4, f.z + 16, 0.3] : null]);
-  LUGARES.push(['Colegio y canchas de Tierra Bomba', -1038, -4755, 100, 0.414, 0.55, true]);
+  LUGARES.push(['Colegio de Tierra Bomba (como en la foto)', -1025.7, -4737.8, 36.2, 0.414, 0.03, true]);
+  LUGARES.push(['Canchas de Tierra Bomba', -1052, -4762, 100, 0.414, 0.55, true]);
   LUGARES.push(['Corregimiento de Tierra Bomba (muelle)', -850, -4560, 130, Math.PI / 2 + 0.3, 0.34, true]);
   LUGARES.push(['Iglesia de Caño del Oro', 2344, -549, 45, -0.66, 0.42, true], ['Ruina gótica (Caño del Oro)', 2486, -538, 40, 1.45, 0.2, true]);
   const sel = $('#lugares');

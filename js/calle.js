@@ -73,7 +73,7 @@ export class Calle {
     if (!L.has(k)) L.set(k, []);
     L.get(k).push([x, y ?? Math.max(alturaEn(x, z), 0.02), z, giro, esc, extra]);
   }
-  libre(x, z, r = 0.25) { return !enSitio(x, z) && alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + r, z, null) && !this.casas.ocupado(x - r, z, null) && !this.casas.ocupado(x, z + r, null) && !this.casas.ocupado(x, z - r, null); }
+  libre(x, z, r = 0.25) { return !enSitio(x, z) && Math.hypot(x + 1012, z + 4722) > 52 && alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + r, z, null) && !this.casas.ocupado(x - r, z, null) && !this.casas.ocupado(x, z + r, null) && !this.casas.ocupado(x, z - r, null); }
   // no tapar las puertas
   paso(x, z) { return this.puertas.every(([px, pz]) => (x - px) ** 2 + (z - pz) ** 2 > 1.7); }
 
@@ -138,7 +138,7 @@ export class Calle {
   postes() {
     const puestos = [], cables = [], madera = [], concreto = [];
     const cerca = (x, z, d) => puestos.some(p => Math.hypot(p.x - x, p.z - z) < d);
-    const cable = (a, b, comba) => { let p = a; for (let i = 1; i <= 10; i++) { const t = i / 10, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - comba * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; cables.push([p, q]); p = q; } };
+    const cable = (a, b, comba) => { if (Math.hypot(a[0] + 1012, a[2] + 4722) < 60 || Math.hypot(b[0] + 1012, b[2] + 4722) < 60) return; let p = a; for (let i = 1; i <= 10; i++) { const t = i / 10, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - comba * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; cables.push([p, q]); p = q; } };
     let s = 7;
     for (const v of this.vias) {
       if (/footway|path|steps/.test(v.t)) continue;

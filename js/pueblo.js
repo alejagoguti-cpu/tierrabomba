@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { alturaEn } from './geo.js';
 import { copa, materialHojas } from './arbol.js';
+import { construirColegio, PLANTA } from './colegio.js';
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
 const MUELLE = { a: [-856, -4558], b: [-787, -4569] }, BODEGA = { x: -879, z: -4550, a: -Math.PI / 2 };
@@ -12,12 +13,12 @@ const CAMPO = { x: -1095, z: -4297, a: 0.66, w: 78, d: 58 };     // cancha grand
 // las dos canchas junto al mar, con el giro y el tamaño que se ven en la foto aérea
 const SINTETICA = { x: -1039, z: -4768, a: 0.414, w: 39, d: 22 }, PLACA = { x: -1071, z: -4751, a: -1.25, w: 30, d: 18 };
 // el colegio, al fondo de la sintética: los bloques de techo azul y el edificio viejo del balcón
-const NUEVO = { x: -1025, z: -4750, a: 0.414 + Math.PI }, VIEJO = { x: -1048, z: -4740, a: 0.414 + Math.PI };     // pegado a la sintética, del lado del pueblo
+const VIEJO = { x: -1052, z: -4726, a: 0.414 + Math.PI };     // pegado a la sintética, del lado del pueblo
 const obraFija = (x, z, a, w, d) => ({ x, z, ux: Math.cos(a), uz: -Math.sin(a), hu: w / 2, hv: d / 2 });
 // lo que no se puede pisar al poner casas
-export const obrasPueblo = () => [obraFija(BODEGA.x, BODEGA.z, BODEGA.a, 24, 18), obraFija(NUEVO.x, NUEVO.z, NUEVO.a, 28, 15), obraFija(VIEJO.x, VIEJO.z, VIEJO.a, 21, 13),
-  obraFija(SINTETICA.x, SINTETICA.z, SINTETICA.a, 43, 29), obraFija(PLACA.x, PLACA.z, PLACA.a, 33, 21), obraFija(-1031, -4734, 0.414, 17, 1.5), obraFija(-864, -4528, Math.PI / 2, 13, 5)];
-export const ocupaPueblo = (x, z) => Math.hypot(x - NUEVO.x, z - NUEVO.z) < 19 || Math.hypot(x - VIEJO.x, z - VIEJO.z) < 16 || Math.hypot(x + 1031, z + 4735) < 11 || Math.hypot(x - BODEGA.x, z - BODEGA.z) < 16 || Math.hypot(x - CAMPO.x, z - CAMPO.z) < 34 || Math.hypot(x - SINTETICA.x, z - SINTETICA.z) < 24 || Math.hypot(x - PLACA.x, z - PLACA.z) < 18;
+export const obrasPueblo = () => [obraFija(BODEGA.x, BODEGA.z, BODEGA.a, 24, 18), obraFija(PLANTA.x, PLANTA.z, PLANTA.a, PLANTA.w, PLANTA.d), obraFija(-1013, -4710, 0.414, 18, 14), obraFija(VIEJO.x, VIEJO.z, VIEJO.a, 21, 13),
+  obraFija(SINTETICA.x, SINTETICA.z, SINTETICA.a, 43, 29), obraFija(PLACA.x, PLACA.z, PLACA.a, 33, 21), obraFija(-1048, -4716, 0.414, 17, 1.5), obraFija(-864, -4528, Math.PI / 2, 13, 5)];
+export const ocupaPueblo = (x, z) => Math.hypot(x - PLANTA.x, z - PLANTA.z) < 21 || Math.hypot(x + 1013, z + 4710) < 12 || Math.hypot(x - VIEJO.x, z - VIEJO.z) < 16 || Math.hypot(x + 1048, z + 4716) < 11 || Math.hypot(x - BODEGA.x, z - BODEGA.z) < 16 || Math.hypot(x - CAMPO.x, z - CAMPO.z) < 34 || Math.hypot(x - SINTETICA.x, z - SINTETICA.z) < 24 || Math.hypot(x - PLACA.x, z - PLACA.z) < 18;
 
 export class Pueblo {
   constructor(escena) {
@@ -176,28 +177,7 @@ export class Pueblo {
       const muro = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.5); for (let i = 0; i < n; i++) this.muros.push([p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n, p[0] + (q[0] - p[0]) * (i + 1) / n, p[1] + (q[1] - p[1]) * (i + 1) / n]); };
       return { c, s, P, V, y, caja, tubo, muro };
     };
-    // ---- bloques nuevos (el frente mira a -v) ----
-    { const { P, V, y, caja, tubo, muro } = obra(NUEVO);
-      caja(concreto, 27, 2.6, 13, 0, -1.3, 0);
-      for (const lado of [-1, 1]) {
-        const u = lado * 7.2, w = 9.4, d = 10.5;
-        caja(bloque, w, 6.6, d, u, 3.3, 0);
-        for (const uu of [-w / 2, w / 2]) for (const vv of [-d / 2, d / 2]) caja(concreto, 0.4, 7.6, 0.4, u + uu, 3.8, vv);
-        for (const yy of [3.3, 6.6]) caja(concreto, w + 0.3, 0.28, d + 0.3, u, yy, 0);
-        caja(oscuro, w - 0.6, 0.8, d - 0.6, u, 7.15, 0); for (let k = -4; k <= 4; k++) for (const vv of [-d / 2 + 0.3, d / 2 - 0.3]) caja(blanco, 0.09, 0.8, 0.09, u + k * 1.05, 7.15, vv);
-        // techo azul a cuatro aguas con alero
-        { const R = (w + 2.0) / Math.SQRT2, g = new THREE.ConeGeometry(R, 2.2, 4, 1, true); g.rotateY(Math.PI / 4); g.scale(1, 1, (d + 2.0) / (w + 2.0)); const [x, z] = P(u, 0); this.poner(g, azul, x, y + 8.65, z, NUEVO.a); caja(azul, w + 2.0, 0.14, d + 2.0, u, 7.55, 0); }
-        // persianas blancas del costado de afuera y una ventana al frente
-        for (const piso of [0, 3.3]) for (const vv of [-2.6, 1.4]) { const uf = u + lado * (w / 2 + 0.04); caja(oscuro, 0.06, 1.7, 1.7, uf, piso + 1.9, vv); for (let k = 0; k < 9; k++) caja(blanco, 0.12, 0.07, 1.7, uf + lado * 0.04, piso + 1.12 + k * 0.19, vv); }
-      }
-      // corredor y escalera exterior del medio con baranda blanca
-      caja(bloque, 5, 6.6, 0.3, 0, 3.3, 3.2); caja(concreto, 5.4, 0.22, 8.4, 0, 3.3, -0.8);
-      for (let k = 0; k < 17; k++) caja(concreto, 0.3, 0.2, 1.5, 3.4 - k * 0.29, 0.1 + k * 0.19, -6.1);
-      const baranda = (p, q) => { tubo(blanco, 0.04, p.clone().setY(p.y + 1.05), q.clone().setY(q.y + 1.05)); tubo(blanco, 0.025, p.clone().setY(p.y + 0.55), q.clone().setY(q.y + 0.55)); const n = Math.max(2, Math.round(p.distanceTo(q) / 0.8)); for (let i = 0; i <= n; i++) { const a = p.clone().lerp(q, i / n); tubo(blanco, 0.025, a, a.clone().setY(a.y + 1.05)); } };
-      for (const v of [-6.85, -5.35]) baranda(V(3.5, 0.1, v), V(-1.45, 3.35, v));
-      baranda(V(-2.5, 3.4, -5.0), V(2.5, 3.4, -5.0));
-      muro(P(-11.9, -5.3), P(-2.5, -5.3)); muro(P(2.5, -5.3), P(11.9, -5.3)); muro(P(-11.9, -5.3), P(-11.9, 5.3)); muro(P(11.9, -5.3), P(11.9, 5.3)); muro(P(-11.9, 5.3), P(11.9, 5.3));
-    }
+    this.muros.push(...construirColegio(this.grupo));
     // ---- edificio viejo, con balcón corrido y la armadura del techo oxidada ----
     { const { V, caja, tubo, muro, P } = obra(VIEJO), W = 18, D = 7.5;
       caja(concreto, W + 2, 2.6, D + 5, 0, -1.3, -1);
@@ -218,7 +198,7 @@ export class Pueblo {
     // muro de la entrada con el letrero y la reja azul
     { const t = document.createElement('canvas'); t.width = 1024; t.height = 96; const g = t.getContext('2d'); g.fillStyle = '#dedbd0'; g.fillRect(0, 0, 1024, 96); g.fillStyle = '#a3261c'; g.font = 'bold 50px Arial'; g.textAlign = 'center'; g.fillText('INSTITUCIÓN ETNOEDUCATIVA DE TIERRA BOMBA', 512, 66, 990);
       const tx = new THREE.CanvasTexture(t); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
-      const { caja, tubo, V } = obra({ x: -1031, z: -4734, a: 0.414 }), lado = m('#dedbd0', 0.9, 0), reja = m('#1f4f9c', 0.5, 0.5);
+      const { caja, tubo, V } = obra({ x: -1048, z: -4716, a: 0.414 }), lado = m('#dedbd0', 0.9, 0), reja = m('#1f4f9c', 0.5, 0.5);
       caja(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.85 }), 16, 1.5, 0.18, 0, 0.7, 0); caja(lado, 16.2, 0.12, 0.24, 0, 1.5, 0);
       for (let u = -8; u <= 8; u += 2.67) tubo(reja, 0.06, V(u, 0, 0), V(u, 3.0, 0));
       for (let u = -8; u <= 8; u += 0.22) tubo(reja, 0.012, V(u, 1.5, 0), V(u, 2.85, 0));

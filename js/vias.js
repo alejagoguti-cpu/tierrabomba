@@ -50,7 +50,7 @@ export class Vias {
           const hw = (peatonal ? w * 0.5 : w * 0.5), bor = peatonal ? 0.35 : 0.3;
           const offs = [-(hw + bor), -hw, hw, hw + bor];
           const tapada = this.casas && (this.casas.ocupado(S[i][0], S[i][1], null) || this.casas.ocupado(S[i][0] + nx * hw * 0.8, S[i][1] + nz * hw * 0.8, null) || this.casas.ocupado(S[i][0] - nx * hw * 0.8, S[i][1] - nz * hw * 0.8, null));
-          const alfa = tapada ? [0, 0, 0, 0] : [0, 1, 1, 0];
+          const alfa = tapada || Math.hypot(S[i][0] + 1012, S[i][1] + 4722) < 48 ? [0, 0, 0, 0] : [0, 1, 1, 0];
           for (let q = 0; q < 4; q++) {
             const x = S[i][0] + nx * offs[q], z = S[i][1] + nz * offs[q];
             const y = Math.max(alturaEn(x, z), 0.02) + 0.045;
@@ -87,7 +87,7 @@ export class Vias {
           s++; const largo = Math.min(2.4, L - u); if (!real && az(s) < 0.2) continue;
           const d0 = w / 2 + 0.05, d1 = d0 + (real ? 2.3 : 0.95), alto = 0.075;
           const pt = (a, d, h) => { const x = x0 + dx * (u + a) - dz * d * lado, z = z0 + dz * (u + a) + dx * d * lado; return [x, Math.max(alturaEn(x, z), 0.02) + h, z]; };
-          const m = pt(largo / 2, (d0 + d1) / 2, 0); if (I.ocupado(m[0], m[2], null) || alturaEn(m[0], m[2]) < 0.25) continue;
+          const m = pt(largo / 2, (d0 + d1) / 2, 0); if (I.ocupado(m[0], m[2], null) || alturaEn(m[0], m[2]) < 0.25 || Math.hypot(m[0] + 1012, m[2] + 4722) < 48) continue;
           const casa = pt(largo / 2, d1 + 1.6, 0), casa2 = pt(largo / 2, d1 + 3.4, 0); if (!real && !I.ocupado(casa[0], casa[2], null) && !I.ocupado(casa2[0], casa2[2], null)) continue;
           const g = 0, a = pt(0, d0, alto), b = pt(largo, d0, alto + g), c = pt(largo, d1, alto + g), d = pt(0, d1, alto);
           quad([a, b, c, d], [0, 1, 0], [[u, 0], [u + largo, 0], [u + largo, 0.95], [u, 0.95]]);
