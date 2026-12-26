@@ -152,8 +152,6 @@ float vnV(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); r
         arena = mix(arena, vec3(0.62, 0.45, 0.27), smoothstep(0.55, 0.30, tg) * 0.45);                                        // polvo claro
         float huella = 1.0 - smoothstep(0.05, 0.22, abs(abs(vT + (vnV(vWw.xz * 0.2) - 0.5) * 0.5) - 0.42));
         arena *= 1.0 - 0.22 * huella * (0.5 + vnV(vWw.xz * 1.7));
-        float punta = step(-1450.0, vWw.x) * step(vWw.x, -450.0) * step(-4900.0, vWw.z) * step(vWw.z, -3900.0);
-        arena = mix(arena, vec3(0.30, 0.228, 0.148) * clamp(pow(lumOf(pC(27, vWw.xz * 0.42)) / uLumA[27], 1.15), 0.4, 1.8) * (0.85 + 0.3 * tg), punta * 0.9);
         float monte = smoothstep(0.62, 0.95, abs(vT)) * smoothstep(0.48, 0.68, vnV(vWw.xz * 0.9) * 0.6 + vnV(vWw.xz * 3.7) * 0.4);
         arena = mix(arena, vec3(0.085, 0.13, 0.028) * clamp(tl, 0.5, 1.8), monte);                                           // pasto en la orilla
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(cemento, arena, arenoso), cerca);

@@ -9,8 +9,8 @@ const rnd = (seed, k) => mix32((Math.imul(seed + 1, 2654435761) + Math.imul(k + 
 
 // colores de pintura de la costa (linear sRGB aproximado) y probabilidades
 const PINTURA = [   // colores vivos como en las fotos de Bocachica
-  [0.56, 0.82, 0.30, 2], [0.93, 0.34, 0.56, 1.5], [0.14, 0.36, 0.78, 1.5], [0.36, 0.74, 0.70, 3], [0.95, 0.76, 0.18, 1.5],
-  [0.93, 0.92, 0.88, 12], [0.55, 0.78, 0.90, 4], [0.92, 0.66, 0.62, 4], [0.66, 0.82, 0.62, 3], [0.80, 0.28, 0.20, 1],
+  [0.56, 0.82, 0.30, 5], [0.93, 0.34, 0.56, 4], [0.14, 0.36, 0.78, 3], [0.36, 0.74, 0.70, 4], [0.95, 0.76, 0.18, 3],
+  [0.93, 0.92, 0.88, 4], [0.55, 0.78, 0.90, 3], [0.92, 0.56, 0.40, 2], [0.48, 0.74, 0.58, 3], [0.80, 0.28, 0.20, 1],
 ];
 const PESO = PINTURA.reduce((a, p) => a + p[3], 0);
 function pintura(seed) { let r = rnd(seed, 1) * PESO; for (const p of PINTURA) { r -= p[3]; if (r <= 0) return p; } return PINTURA[6]; }
@@ -73,23 +73,22 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
   vec3 rf = texture2D(tRoof, vUvr).rgb; float hasR = step(0.0001, vUvr.x + vUvr.y);
   if (kind < 0.5) {
     float H = vInfo.z, L = vInfo.x;
-    int lyr = seed < 0.16 ? 2 : (seed < 0.28 ? 24 : (seed < 0.60 ? 0 : (seed < 0.86 ? 13 : (seed < 0.93 ? 12 : 14))));
+    int lyr = seed < 0.20 ? 2 : (seed < 0.36 ? 24 : (seed < 0.62 ? 12 : (seed < 0.86 ? 13 : 14)));
     vec2 tp = uv * (lyr == 2 ? 0.6 : lyr == 24 ? 0.30 : lyr == 14 ? 0.36 : 0.42) + vec2(seed * 7.0, seed * 3.0);
     vec3 tc = pC(lyr, tp), tn = pN(lyr, tp);
     float Ln = lumOf(tc) / uLumA[lyr];
     if (lyr == 2) col = vec3(0.30, 0.29, 0.27) * clamp(Ln, 0.4, 1.7);
     else if (lyr == 24) col = tc * vec3(1.25, 1.05, 0.9);
     else if (lyr == 14) col = mix(base * clamp(Ln, 0.45, 1.6), tc, max(0.2, smoothstep(0.03, 0.12, tc.r - tc.b)));
-    else col = base * clamp(pow(Ln, lyr == 0 ? 0.8 : 0.6), 0.55, 1.35);
+    else col = base * clamp(pow(Ln, 0.95), 0.35, 1.6);
     vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 1.25 * aa;
     kR = clamp(tn.z * 1.1, 0.55, 1.0);
     // moho, mugre y arena salpicada: la forma sale de otra foto, no de un dibujo
     float manchas = 1.0 - smoothstep(0.35, 1.05, lumOf(pC(12, uv * 0.27 + seed * 5.0)) / uLumA[12]);
     float humedad = max(smoothstep(1.4, 0.0, uv.y), smoothstep(H - 0.8, H, uv.y));
-    float vieja = smoothstep(0.45, 1.0, fract(seed * 7.31));
-    col = mix(col, col * vec3(0.34, 0.40, 0.22), clamp(manchas * (0.06 + 1.2 * humedad) * (0.2 + 0.8 * vieja), 0.0, 0.85));
-    float barro = smoothstep(0.25 + 0.55 * fract(seed * 3.77), 0.0, uv.y + (manchas - 0.4) * 0.5);
-    col = mix(col, pC(25, uv * 0.6) * vec3(2.1, 2.0, 1.8), barro * (0.25 + 0.5 * vieja));
+    col = mix(col, col * vec3(0.34, 0.40, 0.22), clamp(manchas * (0.15 + 1.2 * humedad), 0.0, 0.85));
+    float barro = smoothstep(0.65, 0.0, uv.y + (manchas - 0.4) * 0.5);
+    col = mix(col, pC(25, uv * 0.6) * vec3(2.1, 2.0, 1.8), barro * 0.75);
     // sombra en la base, bajo el alero y en las esquinas: sin esto el muro parece pegado
     col *= mix(0.55, 1.0, smoothstep(-0.08, 0.35, uv.y)) * mix(1.0, 0.55, smoothstep(H - 0.5, H, uv.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.25, min(uv.x, L - uv.x)));
   } else if (kind < 1.5) {
@@ -121,7 +120,7 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
     }
   } else if (kind < 3.5) {
     vec2 q = vec2(vWp.y, vWp.x + vWp.z) * 0.9; vec3 tc = pC(22, q);
-    col = mix(tc * 0.9, base * clamp(lumOf(tc) / uLumA[22], 0.6, 1.3) * 0.85, 0.82); kR = 0.85;
+    col = mix(tc * 0.9, base * clamp(lumOf(tc) / uLumA[22], 0.3, 1.5) * 0.7, 0.45); kR = 0.85;
   } else if (kind < 4.5) {
     float w = vInfo.x, hh = vInfo.z; float tipo = floor(vInfo.y * 3.0); vec2 p = uv;
     vec3 c1 = mix(vec3(0.33, 0.18, 0.08), vec3(0.15, 0.30, 0.40), step(0.66, h21(vec2(seed, 41.0))));
@@ -308,8 +307,12 @@ export class Casas {
       if (zocalo) A.quad(en(0, y0, 0.035), en(1, y1, 0.035), en(1, piso + zh, 0.035), en(0, piso + zh, 0.035), n, [0, 0], [L, 0], [L, zh], [0, zh], zocalo, w);
       const huecos = Math.max(1, Math.floor((L - 0.5) / 2.4)), puerta = Math.floor(rnd(seed, 8) * huecos), medio = 0.5 / Math.max(L, 1);
       if (L > 1.9) for (let k = 0; k < huecos; k++) {
-        const t = (k + 0.5) / huecos, v0 = k === puerta ? 0 : 0.95, v1 = k === puerta ? 2.12 : 2.1;
-        A.quad(en(t - medio, piso + v0, 0.05), en(t + medio, piso + v0, 0.05), en(t + medio, piso + v1, 0.05), en(t - medio, piso + v1, 0.05), n, [0, 0], [1, 0], [1, 1], [0, 1], [0.035, 0.03, 0.028], [1, 0.2, 1, K.CUMBRERA]);
+        const t = (k + 0.5) / huecos, esP = k === puerta, ancho = esP ? 0.95 : 1.05, v0 = esP ? 0 : 0.95, v1 = esP ? 2.12 : 2.1, m = ancho / 2 / L, sd = seed * 7 + k * 3 + a[0] + 2 * a[1], frac = 0.08 + 0.84 * rnd(sd, 10);
+        const inf = [ancho, esP ? (Math.floor(rnd(sd, 5) * 3) + frac) / 3 : (Math.floor(rnd(sd, 9) * 4) + frac) / 4, v1 - v0, esP ? K.PUERTA : K.VENTANA];
+        A.quad(en(t - m, piso + v0, 0.05), en(t + m, piso + v0, 0.05), en(t + m, piso + v1, 0.05), en(t - m, piso + v1, 0.05), n, [0, 0], [ancho, 0], [ancho, v1 - v0], [0, v1 - v0], [1, 1, 1], inf);
+        const losa = [1, 0.4, 1, K.LOSA], gris = [0.36, 0.34, 0.29];
+        A.quad(en(t - m * 1.15, piso + v1 + 0.11, 0.09), en(t + m * 1.15, piso + v1 + 0.11, 0.09), en(t + m * 1.15, piso + v1, 0.09), en(t - m * 1.15, piso + v1, 0.09), n, [0, 0], [1, 0], [1, 1], [0, 1], gris, losa);
+        if (!esP) A.quad(en(t - m * 1.15, piso + v0, 0.11), en(t + m * 1.15, piso + v0, 0.11), en(t + m * 1.15, piso + v0 - 0.08, 0.11), en(t - m * 1.15, piso + v0 - 0.08, 0.11), n, [0, 0], [1, 0], [1, 1], [0, 1], gris, losa);
       }
     }
     if (c.tec !== 'x') {
@@ -333,14 +336,14 @@ export class Casas {
 
   // arma el detalle de los cuadros cercanos (uno por cuadro de imagen) y suelta los que quedan lejos
   actualizar(cam, aPie = true) {
-    let hecho = false; const quieto = MOVIL && !aPie;
+    let hecho = false; void aPie;
     for (const q of this.cuadros) {
-      const d = quieto ? 1e9 : Math.hypot(q.x - cam.position.x, cam.position.y, q.z - cam.position.z);
-      if (d < (MOVIL ? 115 : 150) && !q.cerca && !hecho) {
+      const d = Math.hypot(q.x - cam.position.x, cam.position.y, q.z - cam.position.z);
+      if (d < (MOVIL ? 170 : 150) && !q.cerca && !hecho) {
         const ac = new Acum(); ac.detalle = !MOVIL;
         for (const c of q.lista) { const int = c.int, sobre = c.sobre; c.sobre = []; this.construir(c, ac); if (int) { c.int = int; c.sobre = sobre; } }
         q.cerca = this.malla(ac); q.lejos.visible = false; hecho = true;
-      } else if (d > (MOVIL ? 160 : 240) && q.cerca) {
+      } else if (d > (MOVIL ? 230 : 240) && q.cerca) {
         this.escena.remove(q.cerca); q.cerca.geometry.dispose(); this.mallas.splice(this.mallas.indexOf(q.cerca), 1); q.cerca = null; q.lejos.visible = true;
       }
     }
@@ -512,7 +515,6 @@ export class Casas {
         }
       }
       if (c.tipo === 'aula' && c.pisos === 2 && i === frente) this.fachada(A, c, { ax, az, dx, dz, nx, nz, L }, piso, alto, true, seed, paint);
-      if ((!c.tipo || c.pisos === 2) && !meds[i] && L > 1.2) this.relieve(A, { L, P, N, piso, H, alto }, huecos, seed, paint, sPint, trim);
       // puntales de madera sosteniendo el muro
       if (!c.tipo && !meds[i] && L > 2.4 && rnd(seed * 13 + i, 1) < 0.2) for (const u of [0.35, L - 0.35]) {
         if (huecos.some(h => u > h.u0 - 0.25 && u < h.u1 + 0.25)) continue;

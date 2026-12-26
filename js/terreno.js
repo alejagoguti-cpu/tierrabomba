@@ -98,22 +98,6 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
             diffuseColor.rgb = mix(diffuseColor.rgb, cal, roca);
             nmT += (pN(11, pr).xy * 2.0 - 1.0) * 1.5 * roca;
           }
-          // en el corregimiento el suelo es arena de coral, casi blanca
-          float blanca = step(-1450.0, vWXZ.x) * step(vWXZ.x, -450.0) * step(-4900.0, vWXZ.y) * step(vWXZ.y, -3900.0) * (1.0 - verde);
-          if (blanca > 0.01) {
-            // tierra del corregimiento: grava fotografiada en dos escalas, huellas, polvo y piedritas
-            vec2 t1 = vWXZ * 0.42, t2 = mat2(0.8, -0.6, 0.6, 0.8) * vWXZ * 0.093;
-            vec3 g1 = pC(27, t1), g2 = pC(27, t2);
-            float lg = lumOf(g1) / uLumA[27], lg2 = lumOf(g2) / uLumA[27];
-            vec3 tierra = vec3(0.30, 0.228, 0.148) * clamp(pow(lg, 1.15), 0.4, 1.8) * clamp(pow(lg2, 0.7), 0.7, 1.3);
-            tierra *= 0.86 + 0.28 * vnT(vWXZ * 0.16 + 4.0);
-            tierra = mix(tierra, vec3(0.37, 0.305, 0.21), smoothstep(0.5, 0.75, vnT(vWXZ * 0.055)) * 0.5);
-            tierra *= 1.0 - 0.22 * smoothstep(0.62, 0.78, vnT(vWXZ * 0.33 + 17.0));
-            float piedra = smoothstep(0.80, 0.92, vnT(mat2(0.6, -0.8, 0.8, 0.6) * vWXZ * 13.0)) * (1.0 - smoothstep(4.0, 14.0, vDst));
-            tierra *= 1.0 - 0.35 * piedra;
-            diffuseColor.rgb = mix(diffuseColor.rgb, tierra, blanca);
-            nmT = mix(nmT, (pN(27, t1).xy * 2.0 - 1.0) * 1.3 * cerca, blanca);
-          }
           // desde arriba: copas de árboles, oscuras y apretadas
           float copas = verde * smoothstep(400.0, 2500.0, vDst);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.014, 0.036, 0.010), vec3(0.070, 0.115, 0.028), smoothstep(0.3, 0.75, vnT(vWXZ * 0.075) * 0.6 + vnT(vWXZ * 0.022) * 0.4)), copas * 0.85);

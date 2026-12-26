@@ -50,12 +50,14 @@ async function iniciar() {
   await cargarPBR();
   const canvas = $('#c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.3 : 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.6 : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = !MOVIL; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+  // si el celular le quita la memoria gráfica a la página, se recarga (si no, quedan manchas grises)
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dice('Recargando…'); setTimeout(() => location.reload(), 1200); });
   const escena = new THREE.Scene();
   // acabado de Unicentro (sombra en rincones, resplandor, revelado fílmico y nitidez), solo a pie
   const acabado = new Acabado(renderer, 1), medida = new THREE.Vector2();
@@ -79,7 +81,7 @@ async function iniciar() {
   const sunV = new THREE.Vector3();
   const mundo = { hora: +(q.get('h') || 9.5), dia: new Date(Date.UTC(2026, 11, 26)) };
   // cielo fotográfico con nubes (Poly Haven): es el fondo y también la luz que llega de todos lados
-  const fondo = await new RGBELoader().setDataType(THREE.FloatType).loadAsync('g/cielo/nublado.hdr');
+  const fondo = await new RGBELoader().setDataType(THREE.FloatType).loadAsync('g/cielo/nubes.hdr');
   fondo.mapping = THREE.EquirectangularReflectionMapping;
   const tope = fondo.clone(); tope.image = { width: fondo.image.width, height: fondo.image.height, data: fondo.image.data.map(v => Math.min(v, 6)) }; tope.needsUpdate = true;   // el disco del sol lo pone la luz direccional
   escena.environment = pm.fromEquirectangular(tope).texture; tope.dispose();
@@ -90,13 +92,13 @@ async function iniciar() {
     // azimut desde el norte hacia el este; +x este, -z norte
     sunV.set(Math.sin(s.az) * Math.cos(s.el), Math.sin(s.el), -Math.cos(s.az) * Math.cos(s.el));
     const el = Math.max(s.el, -0.1), dia = Math.min(1, Math.max(0, (Math.sin(el) + 0.06) / 0.5));
-    luzSol.intensity = 1.7 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.45 + (1 - dia) * 0.45, 0.62 + dia * 0.3);
-    hemi.intensity = 0.1 + 0.35 * dia;
+    luzSol.intensity = 2.7 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.45 + (1 - dia) * 0.45, 0.62 + dia * 0.3);
+    hemi.intensity = 0.04 + 0.08 * dia;
     const giro = 0.595 - Math.atan2(sunV.z, sunV.x);              // el sol de la foto queda donde va el de verdad
     escena.backgroundRotation.set(0, giro, 0); escena.environmentRotation.set(0, giro, 0);
-    escena.backgroundIntensity = 0.15 + 1.35 * dia; escena.environmentIntensity = 0.14 + 0.98 * dia;
-    escena.fog.color.setRGB(0.60 * dia + 0.02, 0.64 * dia + 0.03, 0.68 * dia + 0.05);
-    renderer.toneMappingExposure = 0.30 + 0.20 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
+    escena.backgroundIntensity = 0.12 + 0.95 * dia; escena.environmentIntensity = 0.14 + 0.98 * dia;
+    escena.fog.color.setRGB(0.52 * dia + 0.02, 0.57 * dia + 0.03, 0.63 * dia + 0.05);
+    renderer.toneMappingExposure = 0.42 + 0.27 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
   }
   ponerSol();
 
