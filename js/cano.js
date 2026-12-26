@@ -30,12 +30,12 @@ export class Cano {
   constructor(escena) {
     this.grupo = new THREE.Group(); escena.add(this.grupo); this.muros = [];
     this.pisoIg = Math.max(0.3, ...[0, 9, 18, 27, 33].flatMap(v => [-9, 0, 9].map(u => alturaEn(IG.x + IG.fx * v - IG.fz * u, IG.z + IG.fz * v + IG.fx * u)))) + 0.3;
-    this.iglesia(); this.gotica(); this.casona();
+    this.iglesia(); this.gotica(); this.casona(); this.arcada(); this.islotes();
   }
   suelo(x, z) {
     if (Math.hypot(x - IG.x, z - IG.z) < 9.6) return this.pisoIg;
     const u = (x - IG.x) * -IG.fz + (z - IG.z) * IG.fx, v = (x - IG.x) * IG.fx + (z - IG.z) * IG.fz;
-    if (v > 8 && v < 34 && Math.abs(u) < (v < 15 ? 10.8 : Math.max(2.5, 10.8 - (v - 15) * 0.3))) return this.pisoIg - 0.1;
+    if (v > -9 && v < 34 && Math.abs(u) < (v < 15 ? 11.6 : Math.max(2.5, 11.6 - (v - 15) * 0.31))) return this.pisoIg - 0.1;
     return null;
   }
   poner(geo, m, x, y, z, giro = 0) { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.y = giro; me.castShadow = me.receiveShadow = true; this.grupo.add(me); return me; }
@@ -43,7 +43,7 @@ export class Cano {
 
   iglesia() {
     const y0 = this.pisoIg, f = Math.atan2(IG.fx, IG.fz), P = (u, v) => [IG.x + Math.cos(f) * u + Math.sin(f) * v, IG.z - Math.sin(f) * u + Math.cos(f) * v];
-    const amarillo = mat('#eda313', 13, 0.3, 0.3), blanco = mat('#ecebe4', 13, 0.3, 0.3), teja = mat('#4b4642', 16, 0.55, 0.85), zocalo = mat('#8a5438', 24, 0.7, 1), madera = mat('#6b3418', 22, 0.6, 0.8), piedra = mat('#b9b4a6', 21, 0.5, 0.7);
+    const amarillo = mat('#ffae00', 13, 0.3, 0.18), blanco = mat('#ecebe4', 13, 0.3, 0.3), teja = mat('#4d3c31', 16, 0.55, 0.7, `float ang = atan(vWc.z - (${IG.z.toFixed(1)}), vWc.x - (${IG.x.toFixed(1)})); diffuseColor.rgb *= 0.78 + 0.44 * smoothstep(-0.4, 0.4, sin(ang * 230.0)) * (1.0 - smoothstep(60.0, 200.0, length(vViewPosition))) + 0.1;`), zocalo = mat('#8a5438', 24, 0.7, 1), madera = mat('#6b3418', 22, 0.6, 0.8), piedra = mat('#b9b4a6', 21, 0.5, 0.7);
     const caja = (m, w, h, d, u, y, v, giro = 0) => { const [x, z] = P(u, v); return this.poner(new THREE.BoxGeometry(w, h, d), m, x, y, z, f + giro); };
     // planta octogonal: el lado del frente lleva la puerta
     const R = 9.6, V = [...Array(8)].map((_, i) => { const a = -Math.PI / 8 + i * Math.PI / 4; return [Math.sin(a) * R, Math.cos(a) * R]; });
@@ -68,7 +68,10 @@ export class Cano {
     for (const u of [-3.6, -1.45, 1.45, 3.6]) { caja(blanco, 0.34, Math.abs(u) > 2 ? 6.0 : 6.3, 0.24, u, y0 + (Math.abs(u) > 2 ? 3.0 : 3.15), vf); if (Math.abs(u) > 2) { const [x, z] = P(u, vf); this.poner(new THREE.SphereGeometry(0.2, 16, 12), amarillo, x, y0 + 6.25, z); } }
     { const s = new THREE.Shape(); s.moveTo(-3.55, 4.6); s.lineTo(-3.55, 5.7); s.quadraticCurveTo(-2.3, 5.75, -2.1, 6.5); s.quadraticCurveTo(0, 7.5, 2.1, 6.5); s.quadraticCurveTo(2.3, 5.75, 3.55, 5.7); s.lineTo(3.55, 4.6); const [x, z] = P(0, vf - 0.2); this.poner(new THREE.ExtrudeGeometry(s, { depth: 0.28, bevelEnabled: false, curveSegments: 20 }), amarillo, x, y0, z, f); }
     for (const u of [-2.5, 2.5]) { caja(madera, 1.05, 2.6, 0.12, u, y0 + 2.5, vf - 0.02); for (const dy of [-0.65, 0, 0.65]) caja(blanco, 1.05, 0.06, 0.16, u, y0 + 2.5 + dy, vf); }
-    for (const l of [-1, 1]) caja(madera, 1.05, 2.9, 0.09, l * 1.55, y0 + 1.45, vf - 0.85, l * 1.35);
+    caja(madera, 1.1, 2.9, 0.09, -0.55, y0 + 1.45, vf - 0.3); caja(madera, 1.05, 2.9, 0.09, 1.55, y0 + 1.45, vf - 0.85, 1.35);   // una hoja cerrada y la otra abierta, para entrar
+    this.muro(P(-1.1, vf - 0.3), P(0, vf - 0.3));
+    // limatesas de la cubierta
+    for (let i = 0; i < 8; i++) { const [ax, az] = P(V[i][0] * 1.09, V[i][1] * 1.09), a = new THREE.Vector3(ax, y0 + 4.66, az), b = new THREE.Vector3(IG.x, y0 + 7.46, IG.z), d = b.clone().sub(a), g = new THREE.CylinderGeometry(0.1, 0.1, d.length(), 6); const me = this.poner(g, mat('#6b5a4c', 16, 1, 0.5), (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
     caja(blanco, 2.6, 0.3, 0.7, 0, y0 + 6.95, vf - 0.1); for (const u of [-1.05, 0, 1.05]) caja(blanco, 0.5, 1.3, 0.55, u, y0 + 7.75, vf - 0.1); caja(blanco, 2.8, 0.3, 0.75, 0, y0 + 8.5, vf - 0.1);
     { const s = new THREE.Shape(); s.moveTo(-1.5, 0); s.lineTo(1.5, 0); s.lineTo(0, 0.55); const [x, z] = P(0, vf - 0.4); this.poner(new THREE.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: false }), blanco, x, y0 + 8.65, z, f); }
     caja(blanco, 0.14, 1.3, 0.14, 0, y0 + 9.75, vf - 0.1); caja(blanco, 0.8, 0.14, 0.14, 0, y0 + 10.0, vf - 0.1);
@@ -86,23 +89,27 @@ export class Cano {
   // plaza de baldosa que se angosta hacia la cruz, con jardineras de piedra, matas, árboles y faroles
   plaza(y0, f, P, caja, blanco, madera) {
     const forma = (pts, hondo) => { const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, -v))); return new THREE.ExtrudeGeometry(s, { depth: hondo, bevelEnabled: false }).rotateX(-Math.PI / 2); };
-    const contorno = [[-7, 8.2], [7, 8.2], [10.8, 10.5], [10.8, 15], [6, 31], [2.5, 34], [-2.5, 34], [-6, 31], [-10.8, 15], [-10.8, 10.5]];
+    const contorno = [[-6, -9], [6, -9], [11.6, -2], [11.6, 15], [6.4, 31], [2.5, 34], [-2.5, 34], [-6.4, 31], [-11.6, 15], [-11.6, -2]];
     const baldosa = texBaldosa(); baldosa.repeat.set(0.25, 0.25);
-    const lados = mat('#9a9284', 21, 0.5, 0.8), piedra = mat('#b3ab98', 24, 0.55, 0.9, MANCHA), tierra = mat('#4f3d28', 20, 0.8, 1);
-    this.poner(forma(contorno, 3), [new THREE.MeshStandardMaterial({ map: baldosa, roughness: 0.88 }), lados], IG.x, y0 - 3.1, IG.z, f);
+    const lados = mat('#9a9284', 21, 0.5, 0.8), remate = mat('#c9c0ac', 21, 0.9, 0.7, MANCHA), piedra = mat('#a39a86', 24, 0.55, 0.9, MANCHA), tierra = mat('#4f3d28', 20, 0.8, 1), pasto = mat('#55702a', 20, 1.2, 0.9);
+    const piso = [new THREE.MeshStandardMaterial({ map: baldosa, roughness: 0.88 }), lados];
+    this.poner(forma(contorno, 0.22), piso, IG.x, y0 - 0.32, IG.z, f);
+    const grada = mat('#a4968a', 21, 0.6, 0.9, MANCHA);
+    this.poner(forma(contorno.map(([u, v]) => [u * 1.05, 8 + (v - 8) * 1.03]), 1.2), grada, IG.x, y0 - 1.44, IG.z, f);
     const R = azar(41), matas = [], arboles = [];
     // jardinera: muro bajo siguiendo el contorno, tierra adentro y matas
-    const jardinera = (pts, n, tam) => {
+    const jardinera = (pts, n, tam, suelo = tierra) => {
       const cu = pts.reduce((a, p) => a + p[0], 0) / pts.length, cv = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-      this.poner(forma(pts, 0.34), tierra, IG.x, y0 - 0.1, IG.z, f);
-      pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], du = b[0] - a[0], dv = b[1] - a[1], L = Math.hypot(du, dv); caja(piedra, L + 0.2, 0.55, 0.26, (a[0] + b[0]) / 2, y0 + 0.1, (a[1] + b[1]) / 2, -Math.atan2(dv, du)); caja(blanco, L + 0.26, 0.08, 0.34, (a[0] + b[0]) / 2, y0 + 0.41, (a[1] + b[1]) / 2, -Math.atan2(dv, du)); this.muro(P(...a), P(...b)); });
+      this.poner(forma(pts, 0.34), suelo, IG.x, y0 - 0.1, IG.z, f);
+      pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], du = b[0] - a[0], dv = b[1] - a[1], L = Math.hypot(du, dv); caja(piedra, L + 0.2, 0.55, 0.26, (a[0] + b[0]) / 2, y0 + 0.1, (a[1] + b[1]) / 2, -Math.atan2(dv, du)); caja(remate, L + 0.26, 0.08, 0.34, (a[0] + b[0]) / 2, y0 + 0.41, (a[1] + b[1]) / 2, -Math.atan2(dv, du)); this.muro(P(...a), P(...b)); });
       for (let i = 0; i < n; i++) { const p = pts[Math.floor(R() * pts.length)], k = R() * 0.75, [x, z] = P(cu + (p[0] - cu) * k, cv + (p[1] - cv) * k), r = tam * (0.5 + R() * 0.7); matas.push(copa(14, x, y0 + 0.25 + r * 0.55, z, r, r * 0.8, r * 0.95, 100 + matas.length)); }
     };
     for (const l of [-1, 1]) {
-      jardinera([[l * 6.6, 9.4], [l * 10.4, 11], [l * 10.4, 14.2], [l * 8.4, 13]], 6, 0.5);
+      jardinera([[l * 3.9, 11], [l * 10.9, 7.2], [l * 10.9, 9.6], [l * 4.4, 13]], 22, 0.22, pasto);
+      jardinera([[l * 9.2, 13.6], [l * 11, 12.4], [l * 11, 15.2], [l * 9.6, 15.8]], 9, 0.26, pasto);
       jardinera([[l * 9.6, 16.5], [l * 8, 21.8], [l * 6.2, 20.6], [l * 7.4, 16.8]], 5, 0.5);
       jardinera([[l * 7.4, 23.5], [l * 5.4, 30.2], [l * 2.8, 28], [l * 3.6, 23.8]], 9, 0.6);
-      arboles.push([l * 5, 26.4, 4.6]);
+      arboles.push([l * 6.2, 27.5, 4.2]);
       caja(madera, 0.14, 4.2, 0.14, l * 8.2, y0 + 2, 15.4); const [x, z] = P(l * 8.2, 15.4); this.poner(new THREE.SphereGeometry(0.24, 12, 10), blanco, x, y0 + 4.25, z);
     }
     jardinera([[-1.8, 29.6], [1.8, 29.6], [1.8, 33], [-1.8, 33]], 4, 0.35);
@@ -113,6 +120,24 @@ export class Cano {
     const tronco = mat('#6a5844', 22, 1.2, 0.9);
     for (const [u, v, alto] of arboles) { const a = crearArbol(Math.abs(Math.round(u)) + (u > 0 ? 1 : 2)), e = alto / a.alto * 1.15, [x, z] = P(u, v);
       for (const [g, m] of [[a.madera, tronco], [a.hojas, materialHojas()]]) this.poner(g, m, x, y0 + 0.1, z, u).scale.setScalar(e); }
+    this.poner(mergeGeometries(matas), materialHojas(), 0, 0, 0);
+  }
+
+  // corredor de tejado amarillo y horcones rojos frente a la iglesia
+  arcada() {
+    const a = [2313.6, -551.8], b = [2327.4, -564.6], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, nx = -dz, nz = dx;
+    const y = Math.max(alturaEn(...a), alturaEn(...b), 0.3), giro = Math.atan2(-dz, dx), W = (u, o) => [a[0] + dx * u + nx * o, a[1] + dz * u + nz * o];
+    const lata = mat('#e8c410', 16, 0.8, 0.6, 'diffuseColor.rgb *= 0.85 + 0.3 * step(0.0, sin((vWc.x * 0.68 - vWc.z * 0.73) * 28.0));'), rojo = mat('#a3241c', 13, 0.6, 0.4);
+    const [cx, cz] = W(L / 2, 1.1); const t = this.poner(new THREE.BoxGeometry(L + 0.6, 0.08, 2.8), lata, cx, y + 3.0, cz, giro); t.rotation.x = 0.13;
+    for (let u = 0.2; u <= L; u += 2.7) { const [x, z] = W(u, 2.25); this.poner(new THREE.CylinderGeometry(0.07, 0.07, 2.9, 8), rojo, x, y + 1.4, z); }
+  }
+
+  // islotes de mangle de la bahía
+  islotes() {
+    const R = azar(91), matas = [];
+    for (const [x, z, r, n] of [[2642, -663, 15, 34], [2668, -668, 7, 10], [2712, -762, 10, 18], [2690, -600, 5, 7]]) for (let i = 0; i < n; i++) {
+      const a = R() * 6.283, k = Math.sqrt(R()) * r, t = 1.6 + R() * 2.2; matas.push(copa(26, x + Math.cos(a) * k, t * 0.55, z + Math.sin(a) * k * 0.7, t, t * 0.8, t * 0.75, 500 + matas.length));
+    }
     this.poner(mergeGeometries(matas), materialHojas(), 0, 0, 0);
   }
 
@@ -151,12 +176,11 @@ export class Cano {
   }
   actualizar(cam) { this.grupo.visible = Math.hypot(cam.position.x - 2400, cam.position.z + 520) < 1600; }
 }
-// baldosa rosada y gastada, con franjas claras (4 x 4 m)
+// baldosa salmón, cuadrada y gastada, con junta delgada (4 x 4 m)
 function texBaldosa() {
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), R = azar(7);
-  g.fillStyle = '#8f8074'; g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.fillStyle = `hsl(${9 + R() * 14},${20 + R() * 14}%,${52 + R() * 11}%)`; g.fillRect(i * 64 + 1.5, j * 64 + 1.5, 61, 61); }
-  g.fillStyle = 'rgba(214,202,182,0.85)'; g.fillRect(0, 244, 512, 24); g.fillRect(244, 0, 24, 512);
+  g.fillStyle = '#c3b4a4'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { g.fillStyle = `hsl(${7 + R() * 9},${31 + R() * 10}%,${52 + R() * 9}%)`; g.fillRect(i * 512 / 7 + 1.5, j * 512 / 7 + 1.5, 512 / 7 - 3, 512 / 7 - 3); }
   for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '60,45,30' : '225,205,170'},${0.05 + R() * 0.16})`; g.fillRect(R() * 512, R() * 512, 1 + R() * 5, 1 + R() * 4); }
   for (let i = 0; i < 60; i++) { const x = R() * 512, y = R() * 512, r = 14 + R() * 55, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(150,115,75,0.28)'); q.addColorStop(1, 'rgba(150,115,75,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;

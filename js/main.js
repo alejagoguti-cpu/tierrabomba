@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { cargarGeo, G, aEscena, alturaEn, sol, nivelar } from './geo.js';
+import { cargarGeo, G, aEscena, alturaEn, sol, nivelar, aplanar } from './geo.js';
 import { Terreno } from './terreno.js';
 import { Agua } from './agua.js';
 import { Controles } from './controles.js';
@@ -37,6 +37,7 @@ async function iniciar() {
   dice('Leyendo el relieve…');
   await cargarGeo();
   for (const f of await (await fetch('datos/fuertes.json')).json()) if (f.caja) nivelar(f.caja, f.tierra);
+  aplanar(2334, -541, 36);   // plaza de la iglesia de Caño del Oro
   dice('Cargando materiales…');
   await cargarPBR();
   const canvas = $('#c');
@@ -100,7 +101,11 @@ async function iniciar() {
   const calc = await (await fetch('datos/calcado.json')).json(), hechas = new Set(calc.celdas.map(([r, c]) => c + ',' + r));
   const enCalco = (d) => { let x = 0, z = 0; for (let k = 0; k < d.p.length; k += 2) { x += d.p[k]; z += d.p[k + 1]; } const n = d.p.length / 2; return hechas.has(Math.floor((x / n / 10 - 2020) / 90) + ',' + Math.floor((z / n / 10 + 960) / 70)); };
   const calcadas = calc.casas.map(d => ({ p: d.p, c: [150, 140, 125], s: 1, a: d.a, tec: d.t, pisos: d.n, ...('vm'.includes(d.t) ? { tipo: 'aula', color: [0.80, 0.50, 0.08] } : {}) }));
-  const todas = casasD.filter(d => !enCalco(d)).concat(calcadas);
+  // las de dos pisos que se ven en las fotos de dron junto a la iglesia
+  for (const [x, z] of [[2364, -531], [2369, -580]]) { let m = null, md = 1e9; for (const d of calcadas) { const h = Math.hypot((d.p[0] + d.p[4]) / 20 - x, (d.p[1] + d.p[5]) / 20 - z); if (h < md) { md = h; m = d; } } m.pisos = 2; }
+  // al norte de z = -5790 ya no es la isla sino Bocagrande: ahí no van casas de pueblo
+  const isla = (d) => d.p[1] / 10 > -5790;
+  const todas = casasD.filter(d => isla(d) && !enCalco(d)).concat(calcadas);
   const fuertes = await cargarFuertes(escena);
   const casas = new Casas(escena, preparar(todas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)), viasD);
   const verSitios = construir(escena, casas);

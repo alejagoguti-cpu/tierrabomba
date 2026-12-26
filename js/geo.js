@@ -44,6 +44,14 @@ export function nivelar(caja, tierra, alto = 1.35) {
     if (x > caja[0] && x < caja[2] && z > caja[1] && z < caja[3]) G.h[j * G.gw + i] = hondo(x, z) ? alto : -0.9;
   }
 }
+// deja plano el relieve alrededor de una plaza (con transición) para que no quede sobre un muro
+export function aplanar(cx, cz, r, borde = 22) {
+  const { w, h: H, mpp, cell } = G.meta, h = Math.max(0.35, [0, 1, 2, 3, 4, 5].reduce((a, k) => a + alturaEn(cx + r * 0.6 * Math.cos(k), cz + r * 0.6 * Math.sin(k)), alturaEn(cx, cz)) / 7);
+  for (let j = 0; j < G.gh; j++) for (let i = 0; i < G.gw; i++) {
+    const d = Math.hypot(((i + 0.5) * cell - w / 2) * mpp - cx, ((j + 0.5) * cell - H / 2) * mpp - cz); if (d > r + borde) continue;
+    const k = j * G.gw + i, t = Math.min(1, Math.max(0, (d - r) / borde)); G.h[k] = h + (G.h[k] - h) * t;
+  }
+}
 export const enTierra = (x, z) => alturaEn(x, z) > 0.05;
 
 // posicion del sol (NOAA simplificado). fecha UTC, devuelve {az (desde el norte, horario), el} en radianes

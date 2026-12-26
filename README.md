@@ -58,3 +58,6 @@ python3 scripts/pbr.py                 # texturas PBR de Poly Haven -> g/pbr/
 python3 scripts/techos.py              # foto de cada techo (z19) -> g/techos.webp y campo "at" de casas.json (correr después de preparar_objetos)
 ```
 Probar en local: `python3 -m http.server 8000` desde esta carpeta.
+
+- Hojas de los árboles: fotografías de ambientCG (LeafSet005, 014 y 024, CC0).
+- Techos calcados casa por casa sobre World Imagery (Esri), solo como referencia de posición, tamaño y color; no se publica la imagen.

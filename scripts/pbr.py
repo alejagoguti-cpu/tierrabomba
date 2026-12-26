@@ -18,6 +18,7 @@ SETS = [
     'brown_mud_rocks_01', 'brown_mud_03', 'brown_mud_leaves_01',                                                                  # 18-20 barro
     'damaged_concrete_floor', 'weathered_peeling_timber',                                                                         # 21-22
     'sandy_gravel_02', 'brick_wall_006', 'gravelly_sand',                                                                        # 23-25 arena y ladrillo
+    'red_laterite_soil_stones',                                                                                                 # 26 tierra roja con piedras
 ]
 N = 1024
 

@@ -35,12 +35,12 @@ export class Terreno {
       unifPBR(sh);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-varying vec2 vWXZ; varying float vDst;`)
+varying vec2 vWXZ; varying float vDst; varying float vAlt;`)
         .replace('#include <project_vertex>', `#include <project_vertex>
-vWXZ = position.xz; vDst = length(mvPosition.xyz);`);
+vWXZ = position.xz; vAlt = position.y; vDst = length(mvPosition.xyz);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec2 vWXZ; varying float vDst;
+varying vec2 vWXZ; varying float vDst; varying float vAlt;
 ${PBR_GLSL}
 float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -59,6 +59,13 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
           float lA = lumOf(cA) / uLumA[25], lB = lumOf(cB) / uLumA[7];
           vec3 suelo = mix(vec3(0.66, 0.43, 0.22) * clamp(pow(lA, 1.25), 0.35, 1.9), vec3(0.46, 0.36, 0.22) * clamp(pow(lB, 1.2), 0.3, 2.0), s1);
           suelo = mix(suelo, vec3(0.36, 0.23, 0.12) * clamp(lA, 0.4, 1.7), smoothstep(0.5, 0.72, grande));
+          // tierra adentro el suelo es rojizo y con piedras; la arena queda en la orilla
+          float tl = lumOf(pC(26, vWXZ * 0.27)) / uLumA[26];
+          vec3 roja = vec3(0.44, 0.245, 0.115) * clamp(pow(tl, 0.7), 0.42, 1.75);
+          roja = mix(roja, vec3(0.44, 0.38, 0.30) * clamp(pow(tl, 0.4), 0.6, 1.5), smoothstep(2.1, 3.6, tl) * 0.8);
+          roja *= mix(1.0, 0.6, smoothstep(0.55, 0.75, m1)); roja = mix(roja, vec3(0.58, 0.43, 0.26), smoothstep(0.5, 0.7, m3) * 0.4);
+          float adentro = smoothstep(0.55, 1.8, vAlt + (m1 - 0.5) * 0.8);
+          suelo = mix(suelo, roja, adentro * 0.9);
           float hoja = lumOf(pC(20, h1)) / uLumA[20] * (1.0 - s3) + lumOf(pC(10, h2)) / uLumA[10] * s3;      // el relieve de la foto, en verde
           vec3 monte = mix(vec3(0.045, 0.085, 0.022), vec3(0.135, 0.150, 0.050), smoothstep(0.25, 0.75, grande * 0.6 + vnT(vWXZ * 0.07) * 0.4)) * clamp(pow(hoja, 0.9), 0.35, 1.8);
           monte = mix(monte, pC(20, h1) * 1.6, 0.35 * cerca);
