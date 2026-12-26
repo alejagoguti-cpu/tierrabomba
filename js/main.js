@@ -8,6 +8,7 @@ import { Casas } from './casas.js';
 import { Vias } from './vias.js';
 import { Interiores } from './interiores.js';
 import { Calle } from './calle.js';
+import { Vida } from './vida.js';
 import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
 import { cargarPBR } from './pbr.js';
@@ -99,7 +100,8 @@ async function iniciar() {
   ctl.piso = (x, z) => interiores.suelo(x, z);
   const calle = new Calle(escena, casas, viasD);
   vias.andenes(calle.zx, calle.zz, calle.R);
-  const mundoObj = { calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
+  const vida = new Vida(escena, casas, viasD);
+  const mundoObj = { vida, calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 
   // sombra: sigue a la camara (solo cuando esta cerca del suelo)
   function sombra() {
@@ -139,7 +141,7 @@ async function iniciar() {
     const enCasa = ctl.modo === 'caminar' && interiores.suelo(cam.position.x, cam.position.z) !== null;
     if (ctl.modo === 'caminar') interiores.actualizar(cam.position.x, cam.position.z, dt);
     ojo += ((enCasa ? 1.75 : 1) - ojo) * Math.min(1, dt * 2.5);      // el ojo se acostumbra a la penumbra
-    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); calle.actualizar(cam, tt); sombra();
+    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
     pintar();
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }

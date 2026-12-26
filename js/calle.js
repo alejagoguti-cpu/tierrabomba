@@ -17,7 +17,7 @@ const CARPETA = (n) => `g/int/${n}/m.gltf`;
 export class Calle {
   constructor(escena, casas, vias) {
     this.escena = escena; this.casas = casas; this.vias = vias;
-    [this.zx, this.zz] = aEscena(-75.5818, 10.3198); this.R = 800;
+    [this.zx, this.zz] = aEscena(-75.5818, 10.3198); this.R = 1e6;                              // toda la isla
     this.grupo = new THREE.Group(); escena.add(this.grupo);
     this.lotes = new Map(); Object.keys(TIPOS).concat(['retal', 'botellita', 'llantaTecho', 'pasto']).forEach(n => this.lotes.set(n, new Map()));
     this.tipos = new Map(); this.ultimo = new THREE.Vector2(1e9, 1e9); this.uT = { value: 0 };
@@ -179,7 +179,7 @@ export class Calle {
     this.puestos = puestos;
     this.mPostes = tubos(concreto, '#8b877c', 18, 0.92);
     this.mCrucetas = tubos(madera, '#4a3a28', 8, 0.9);
-    this.mCables = tubos(cables.map(([de, a]) => ({ de, a, r0: 0.011, r1: 0.011 })), '#141414', 6, 0.6);
+    this.mCables = tubos(cables.map(([de, a]) => ({ de, a, r0: 0.011, r1: 0.011 })), '#141414', 4, 0.6);
   }
 
   // ropa tendida en los patios

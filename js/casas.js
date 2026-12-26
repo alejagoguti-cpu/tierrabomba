@@ -34,9 +34,6 @@ class Acum {
   }
 }
 
-// casas a las que se puede entrar: Bocachica (lon, lat, radio en m)
-const ZONA = [-75.5818, 10.3198, 800];
-
 // tipos de superficie (aInfo.w)
 const K = { MURO: 0, JAMBA: 1, VENTANA: 2, MARCO: 3, PUERTA: 4, ZINC: 10, TEJA: 11, LOSA: 12, CUMBRERA: 13, PLASTICO: 14 };
 
@@ -254,22 +251,42 @@ export class Casas {
       }
     }
     // construir por piezas (para recortar sombras y vista)
-    const grupos = new Map();
-    const [ex0, ez0] = aEscena(ZONA[0], ZONA[1]);
+    // en toda la isla se puede entrar. Las casas van por cuadros de 160 m: de lejos con lámina lisa, de cerca con sus ondas
+    const grupos = new Map(); this.cuadros = [];
     for (const c of this.lista) {
-      const cx = c.pts[0][0], cz = c.pts[0][1];
-      c.abierta = Math.hypot(cx - ex0, cz - ez0) < ZONA[2];
-      const pi = Math.floor((cx / m.mpp + m.w / 2) / m.pieza), pj = Math.floor((cz / m.mpp + m.h / 2) / m.pieza);
-      const k = pi + ',' + pj; if (!grupos.has(k)) grupos.set(k, new Acum());
-      this.construir(c, grupos.get(k));
+      c.abierta = true;
+      const k = Math.floor(c.pts[0][0] / 160) + ',' + Math.floor(c.pts[0][1] / 160);
+      if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c);
     }
     this.mallas = [];
-    for (const [k, ac] of grupos) {
-      const me = new THREE.Mesh(ac.geom(), this.material); me.castShadow = true; me.receiveShadow = true; me.matrixAutoUpdate = false;
-      escena.add(me); this.mallas.push(me);
+    for (const lista of grupos.values()) {
+      const ac = new Acum(); for (const c of lista) this.construir(c, ac);
+      const me = this.malla(ac);
+      const x = lista.reduce((a, c) => a + c.pts[0][0], 0) / lista.length, z = lista.reduce((a, c) => a + c.pts[0][1], 0) / lista.length;
+      this.cuadros.push({ lista, x, z, lejos: me, cerca: null });
     }
     let tris = 0; this.mallas.forEach(me => tris += me.geometry.attributes.position.count / 3);
     this.triangulos = tris;
+  }
+
+  malla(ac) {
+    const me = new THREE.Mesh(ac.geom(), this.material); me.castShadow = true; me.receiveShadow = true; me.matrixAutoUpdate = false;
+    this.escena.add(me); this.mallas.push(me); return me;
+  }
+
+  // arma el detalle de los cuadros cercanos (uno por cuadro de imagen) y suelta los que quedan lejos
+  actualizar(cam) {
+    let hecho = false;
+    for (const q of this.cuadros) {
+      const d = Math.hypot(q.x - cam.position.x, cam.position.y, q.z - cam.position.z);
+      if (d < 150 && !q.cerca && !hecho) {
+        const ac = new Acum(); ac.detalle = true;
+        for (const c of q.lista) { const int = c.int, sobre = c.sobre; c.sobre = []; this.construir(c, ac); c.int = int; c.sobre = sobre; }
+        q.cerca = this.malla(ac); q.lejos.visible = false; hecho = true;
+      } else if (d > 240 && q.cerca) {
+        this.escena.remove(q.cerca); q.cerca.geometry.dispose(); this.mallas.splice(this.mallas.indexOf(q.cerca), 1); q.cerca = null; q.lejos.visible = true;
+      }
+    }
   }
 
   cercaVia(x, z, r = 45) {
@@ -438,7 +455,7 @@ export class Casas {
         const w = 0.55 + rnd(s, 2) * 0.6, alt = 0.6 + rnd(s, 3) * 1.0, u = 0.1 + rnd(s, 4) * Math.max(0, L - w - 0.2), v = rnd(s, 5) < 0.55 ? 0.02 : rnd(s, 6) * (H - alt - 0.1);
         if (huecos.some(h => u + w > h.u0 - 0.1 && u < h.u1 + 0.1 && v + alt > h.v0 - 0.1 && v < h.v1 + 0.1)) continue;
         const g = (rnd(s, 7) - 0.5) * 0.16, out = (j) => -0.03 - rnd(s, 8 + j) * 0.05;
-        this.lamina(A, [P(u, piso + v + alt + g, out(0)), P(u + w, piso + v + alt - g, out(1)), P(u + w + g * 0.5, piso + v - g, out(2)), P(u + g * 0.5, piso + v + g, out(3))], N, w, alt, s, true);
+        this.lamina(A, [P(u, piso + v + alt + g, out(0)), P(u + w, piso + v + alt - g, out(1)), P(u + w + g * 0.5, piso + v - g, out(2)), P(u + g * 0.5, piso + v + g, out(3))], N, w, alt, s, !!A.detalle);
       }
       if (int) {
         const vanos = huecos.filter(h => h.v0 < 2).sort((a, b) => a.u0 - b.u0);
@@ -552,7 +569,7 @@ export class Casas {
       const plano = (u, t) => pt(u, s * HV * t, ridge + (ye - ridge) * t);
       // tapa continua por debajo, para que no queden rendijas
       A.quad(plano(-HU + 0.08, 0), plano(HU - 0.08, 0), plano(HU - 0.08, 0.95), plano(-HU + 0.08, 0.95), n.map(v => -v), [0, 0], [1, 0], [1, 1], [0, 1], oscuro, [1, rnd(seed, 44), 1, K.CUMBRERA]);
-      this.cubrir(A, plano, -HU, HU, largo, n, seed * 2 + (s > 0 ? 1 : 0), c.abierta);
+      this.cubrir(A, plano, -HU, HU, largo, n, seed * 2 + (s > 0 ? 1 : 0), !!A.detalle);
       // lo que les ponen encima para que el viento no las levante
       for (let i = 0; i < 4; i++) if (rnd(seed * 3 + i, s + 5) < 0.45) { const u = (rnd(seed, 60 + i + s) - 0.5) * 2 * hu, t = 0.2 + rnd(seed, 70 + i + s) * 0.7, p = plano(u, t); c.sobre.push([p[0], p[1] + 0.07, p[2], rnd(seed, 80 + i + s)]); }
     }
@@ -571,7 +588,7 @@ export class Casas {
     const largo = 2 * hv + 0.3;
     const plano = (u, t) => { const [x, z] = xz(u, -hv - 0.15 + largo * t); return [x, y + 0.03 + (1 - t) * largo * cae, z]; };
     const n = [ez[0] * cae, 1, ez[1] * cae], nl = Math.hypot(...n);
-    this.cubrir(A, plano, -hu - 0.15, hu + 0.15, largo, n.map(v => v / nl), seed * 2, c.abierta, (u, t) => dentro(pts, ...xz(u, -hv - 0.15 + largo * t)));
+    this.cubrir(A, plano, -hu - 0.15, hu + 0.15, largo, n.map(v => v / nl), seed * 2, !!A.detalle, (u, t) => dentro(pts, ...xz(u, -hv - 0.15 + largo * t)));
     for (let i = 0; i < 6; i++) { const u = (rnd(seed, 60 + i) - 0.5) * 2 * hu, t = rnd(seed, 70 + i), [x, z] = xz(u, -hv + 2 * hv * t); if (rnd(seed, 80 + i) < 0.6 && dentro(pts, x, z)) c.sobre.push([x, plano(u, t)[1] + 0.07, z, rnd(seed, 90 + i)]); }
   }
 }

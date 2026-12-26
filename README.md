@@ -8,15 +8,16 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 
 - **Volar**: arrastrar gira, clic derecho o Mayús desplaza, rueda acerca, doble clic va a ese punto.
 - **Caminar** (tecla V): W A S D, Mayús corre, T va muy rápido para cruzar la isla; arrastrar para mirar.
-- **Entrar a las casas**: en Bocachica (unas 650 casas) la puerta está abierta; se entra caminando.
+- **Entrar a las casas**: en toda la isla (unas 3.000 casas) la puerta está abierta; se entra caminando.
 - **Sol**: la barra de abajo usa la posición real del sol en Cartagena (26 de diciembre de 2026).
 - **Imagen**: guarda la vista actual.
 
 ## Qué se ve
 
 - **Casas**: 3.129, cada una sale de su huella (catastro de la tesis más OpenStreetMap) y se modela con geometría real: muros con zócalo, ventanas y puertas hundidas con jambas, marcos y alféizares, rejas de varilla, persianas y postigos de madera, aleros, cumbreras, y techos de zinc, teja o losa con parapeto. Todos los techos son de lámina de zinc vieja, con hojas torcidas, óxido, remiendos y llantas o piedras encima. Las casas muestran deterioro: moho, humedad, pañete caído, grietas, muros desplomados, puntales, latas y tablas clavadas. La puerta mira a la vía más cercana y las paredes medianeras quedan ciegas. Muros, techos, zócalos, vías y suelo usan fotografías de materiales reales (texturas PBR). Los colores de pintura y el estilo de cada ventana son una interpretación (no hay fotos abiertas de las fachadas).
-- **Interiores (Bocachica)**: muy precarios. Bloque sin pañetar o pintura con moho, piso de tierra o cemento, techo de lámina, colchón en el piso, sillas plásticas, recipientes de agua y bolsas. Se arman al acercarse.
-- **Calles (Bocachica)**: arena con piedras, calles de cemento con andenes, pasto, basura, montones de desechos, charcos de agua sucia, maleza, postes con cables y acometidas, y ropa tendida.
+- **Interiores**: muy precarios. Bloque sin pañetar o pintura con moho, piso de tierra o cemento, techo de lámina, colchón en el piso, sillas plásticas, recipientes de agua y bolsas. Se arman al acercarse.
+- **Calles**: arena con piedras, calles de cemento con andenes, pasto, basura, montones de desechos, charcos de agua sucia, maleza, postes con cables y acometidas, y ropa tendida.
+- **Gente y animales**: vecinos, niños, cerdos, patos, gallinas y perros cerca de las casas y por las calles (modelos de Microsoft Rocketbox; no representan a ninguna persona real).
 - **Vegetación**: el bosque lejano usa imágenes de árboles escaneados; a menos de unos 50 m entran modelos 3D reales (Island Tree de Poly Haven) y palmas de coco modeladas en código, con sombra y brisa. Los árboles se colocan donde la imagen satelital muestra copa y junto a las casas.
 - **Mar**: color y espuma según la profundidad estimada.
 
@@ -30,6 +31,7 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 - Colores de las casas, piso de arena, calles de cemento, andenes y ladrillo a la vista: ajustados con fotos propias de Bocachica, usadas solo como referencia (no se copió ningún píxel).
 - Edificios: huellas de la tesis (catastro) y las de OpenStreetMap que el catastro no trae (© colaboradores de OpenStreetMap, ODbL). Vías: OpenStreetMap, desplazadas hasta calzar con las calles que se ven en la imagen.
 - Muebles escaneados (Poly Haven, CC0).
+- Personas y animales: Microsoft Rocketbox (MIT). En algunas figuras se ajustó el color de piel y pelo en la textura.
 - Motor 3D: three.js (MIT). Árboles 3D: Island Tree 01 y 02 (Poly Haven, CC0). Texturas, cielos y árboles: Poly Haven y ambientCG (CC0).
 
 ## Límites
