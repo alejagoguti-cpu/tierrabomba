@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { alturaEn } from './geo.js';
+import { PBR_GLSL, unifPBR } from './pbr.js';
 
 const ANCHO = { secondary: 6.6, tertiary: 5.6, residential: 4.4, unclassified: 3.8, service: 3.2, track: 3.2, pedestrian: 3.2, path: 1.1, footway: 1.3, steps: 1.5 };
 const lin = (v) => Math.pow(v / 255, 2.2);
@@ -12,14 +13,12 @@ function promedio(img) {                       // color medio (lineal) de una te
 
 // Cintas de via apoyadas en el relieve, con el color real que se ve en la imagen y el detalle del material.
 export class Vias {
-  constructor(escena, datos) {
-    const cargador = new THREE.TextureLoader();
-    const tex = (u) => new Promise((res) => cargador.load(u, (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; res(t); }));
-    this.escena = escena; this.datos = datos; this.listo = Promise.all([tex('g/tex/concreto_diff.jpg'), tex('g/tex/laterita_diff.jpg'), tex('g/tex/adoquin_diff.jpg')]).then(([c, l, a]) => { this.armar(c, l, a); });
+  constructor(escena, datos, casas) {
+    this.escena = escena; this.datos = datos; this.casas = casas; this.armar();
   }
 
-  armar(tc, tl, ta) {
-    const mats = { concreto: this.material(tc), tierra: this.material(tl), adoquin: this.material(ta) };
+  armar() {
+    const mats = { concreto: this.material(6), tierra: this.material(7), adoquin: this.material(6) };
     const acum = { concreto: [], tierra: [], adoquin: [] };
     for (const v of this.datos) {
       const w = ANCHO[v.t]; if (!w) continue;
@@ -34,7 +33,7 @@ export class Vias {
     }
     this.mallas = [];
     for (const k of Object.keys(acum)) {
-      const m = mats[k]; const media = m.userData.media;
+      const m = mats[k];
       const pos = [], nor = [], uv = [], col = [], al = [], idx = [];
       for (const { v, w, peatonal } of acum[k]) {
         // remuestrear cada 2,5 m
@@ -42,15 +41,16 @@ export class Vias {
         const S = [P[0]];
         for (let i = 1; i < P.length; i++) { const [x0, z0] = P[i - 1], [x1, z1] = P[i], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 2.5)); for (let q = 1; q <= n; q++) S.push([x0 + ((x1 - x0) * q) / n, z0 + ((z1 - z0) * q) / n]); }
         if (S.length < 2) continue;
-        const sat = [lin(v.c[0]) * 1.18, lin(v.c[1]) * 1.18, lin(v.c[2]) * 1.18];
-        const cf = [Math.min(1.6, sat[0] / media[0]) * 0.92, Math.min(1.6, sat[1] / media[1]) * 0.92, Math.min(1.6, sat[2] / media[2]) * 0.92];
+        const cf = [lin(v.c[0]) * 1.12, lin(v.c[1]) * 1.12, lin(v.c[2]) * 1.12];
         const base = pos.length / 3; let d = 0;
         for (let i = 0; i < S.length; i++) {
           const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)];
           let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
           const nx = -tz, nz = tx; if (i > 0) d += Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]);
           const hw = (peatonal ? w * 0.5 : w * 0.5), bor = peatonal ? 0.35 : 0.3;
-          const offs = [-(hw + bor), -hw, hw, hw + bor], alfa = [0, 1, 1, 0];
+          const offs = [-(hw + bor), -hw, hw, hw + bor];
+          const tapada = this.casas && (this.casas.ocupado(S[i][0], S[i][1], null) || this.casas.ocupado(S[i][0] + nx * hw * 0.8, S[i][1] + nz * hw * 0.8, null) || this.casas.ocupado(S[i][0] - nx * hw * 0.8, S[i][1] - nz * hw * 0.8, null));
+          const alfa = tapada ? [0, 0, 0, 0] : [0, 1, 1, 0];
           for (let q = 0; q < 4; q++) {
             const x = S[i][0] + nx * offs[q], z = S[i][1] + nz * offs[q];
             const y = Math.max(alturaEn(x, z), 0.02) + 0.045;
@@ -70,13 +70,30 @@ export class Vias {
     }
   }
 
-  material(tex) {
-    const m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    m.userData.media = promedio(tex.image);
-    m.customProgramCacheKey = () => 'vias-tb';
+  material(capa) {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    m.customProgramCacheKey = () => 'vias-pbr-' + capa;
     m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aA; varying float vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= smoothstep(0.0, 1.0, vA) * (1.0 - 0.7 * smoothstep(120.0, 600.0, length(vViewPosition)));');
+      unifPBR(sh);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+attribute float aA; varying float vA; varying vec3 vWw;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vA = aA; vWw = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying float vA; varying vec3 vWw;
+${PBR_GLSL}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 tpv = vWw.xz * 0.37; vec3 rN = pN(${capa}, tpv); vec3 rC = pC(${capa}, tpv);
+        float dfar = length(vViewPosition);
+        float kv = 1.0 - smoothstep(25.0, 260.0, dfar);
+        diffuseColor.rgb *= mix(1.0, clamp(lumOf(rC) / uLumA[${capa}], 0.45, 1.7), 0.9 * kv);
+        diffuseColor.a *= smoothstep(0.0, 1.0, vA) * (1.0 - 0.75 * smoothstep(140.0, 650.0, dfar));`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(rN.z * 1.1, 0.55, 1.0);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+normal = normalize(normal + (viewMatrix * vec4(rN.x * 2.0 - 1.0, 0.0, rN.y * 2.0 - 1.0, 0.0)).xyz * 0.9 * kv);`);
     };
     return m;
   }

@@ -37,7 +37,8 @@ export class Agua {
           diffuseColor.rgb = col;
           diffuseColor.a = max(clamp(1.0 - exp(-dep * 1.1), 0.05, 0.97), smoothstep(7.0, 14.0, dep));
           float onda = sin(uTime * 1.3 + vW.x * 0.09 + vW.z * 0.05) * 0.10;
-          float espuma = (1.0 - smoothstep(0.0, 0.42, dep + onda)) * (0.55 + 0.45 * sin(vW.x * 0.35 + vW.z * 0.29 + uTime * 0.8));
+          float rn = texture2D(uNorm, vW.xz * 0.06 + vec2(uTime * 0.006, -uTime * 0.004)).r, rn2 = texture2D(uNorm, vW.xz * 0.19 - vec2(uTime * 0.01, 0.0)).g;
+          float espuma = (1.0 - smoothstep(0.0, 0.5, dep + onda + (rn - 0.5) * 0.45)) * smoothstep(0.25, 0.75, rn2 * 0.6 + rn * 0.5);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.92), clamp(espuma, 0., 1.) * 0.85);
           diffuseColor.a = max(diffuseColor.a, clamp(espuma, 0., 1.) * 0.85);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -47,7 +48,8 @@ export class Agua {
             vec3 n2 = texture2D(uNorm, p * 0.11 - vec2(uTime * 0.017, -uTime * 0.01)).xyz * 2.0 - 1.0;
             vec3 n3 = texture2D(uNorm, p * 0.4 + vec2(uTime * 0.03, uTime * 0.02)).xyz * 2.0 - 1.0;
             float f = 1.0 - smoothstep(120.0, 1800.0, length(vW - cameraPosition));
-            vec3 nw = normalize(vec3((n1.x + n2.x * 0.7 + n3.x * 0.4 * f) * (0.35 + 0.65 * f), 1.0, (n1.y + n2.y * 0.7 + n3.y * 0.4 * f) * (0.35 + 0.65 * f)));
+            float vy = abs(normalize(cameraPosition - vW).y); float amp = mix(0.12, 1.0, smoothstep(0.03, 0.40, vy));
+            vec3 nw = normalize(vec3((n1.x + n2.x * 0.7 + n3.x * 0.4 * f * amp) * (0.35 + 0.65 * f) * amp, 1.0, (n1.y + n2.y * 0.7 + n3.y * 0.4 * f * amp) * (0.35 + 0.65 * f) * amp));
             normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
           }`);
     };

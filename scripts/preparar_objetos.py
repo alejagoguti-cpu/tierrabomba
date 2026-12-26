@@ -47,7 +47,20 @@ for j in range(HH // 256):
 # ---------- 1. casas ----------
 d = json.load(gzip.open(os.path.join(TESIS, 'construcciones_tierra_bomba.json.gz')))
 casas = []
-for idx, hh, ring in d['buildings']:
+anillos = [(idx, hh, ring) for idx, hh, ring in d['buildings']]
+# edificios de OpenStreetMap que el catastro de la tesis no trae (centro fuera de toda huella)
+_m = Image.new('L', (W, HH), 0); _d = ImageDraw.Draw(_m)
+for _i, _h, _r in anillos: _d.polygon([mos(lo, la) for lo, la in _r], fill=255)
+_M = np.asarray(_m) > 0
+_extra = 0
+for _e in json.load(open(os.path.join(CRUDO, 'osm_edif.json'), encoding='utf-8'))['elements']:
+    _g = _e.get('geometry')
+    if not _g or len(_g) < 4: continue
+    _cx, _cy = mos(sum(q['lon'] for q in _g) / len(_g), sum(q['lat'] for q in _g) / len(_g)); _cx, _cy = int(_cx), int(_cy)
+    if not (2 <= _cx < W - 2 and 2 <= _cy < HH - 2) or _M[_cy - 2:_cy + 3, _cx - 2:_cx + 3].any(): continue
+    anillos.append((100000 + _extra, 4.0, [[q['lon'], q['lat']] for q in _g])); _extra += 1
+print('edificios de OSM sumados:', _extra)
+for idx, hh, ring in anillos:
     pts = [esc(lo, la) for lo, la in ring]
     if pts[0] == pts[-1]: pts = pts[:-1]
     if len(pts) < 3: continue
@@ -84,7 +97,7 @@ for e in json.load(open(os.path.join(CRUDO, 'osm_vias.json'), encoding='utf-8'))
     col_ = [int(v) for v in np.median(np.concatenate(cs_), axis=0)] if cs_ else [140, 135, 125]
     vias.append(dict(t=t.get('highway'), s=t.get('surface'), n=t.get('name'), c=col_,
                      p=[round(c * 10) for q in g for c in esc(q['lon'], q['lat'])]))
-json.dump(vias, open(os.path.join(DATOS, 'vias.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
+json.dump(vias, open(os.path.join(DATOS, 'vias.json'), 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 print('vias', len(vias))
 
 # ---------- 3. muelles y rompeolas ----------

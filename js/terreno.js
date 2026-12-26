@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G, alturaEn } from './geo.js';
+import { PBR_GLSL, unifPBR } from './pbr.js';
 
 // Relieve en piezas de 2048 px (~2,4 km). Cada pieza lleva su imagen satelital: miniatura (1024) siempre,
 // 2048 solo cuando la camara esta cerca, para no pasar de la memoria de video.
@@ -29,31 +30,39 @@ export class Terreno {
 
   material(tex) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
-    mat.customProgramCacheKey = () => 'terreno-detalle';
+    mat.customProgramCacheKey = () => 'terreno-pbr';
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.dPasto = { value: this.detPasto };
-      sh.uniforms.dArena = { value: this.detArena };
+      unifPBR(sh);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; varying float vDst;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvWXZ = position.xz; vDst = length(mvPosition.xyz);');
+        .replace('#include <common>', `#include <common>
+varying vec2 vWXZ; varying float vDst;`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+vWXZ = position.xz; vDst = length(mvPosition.xyz);`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; varying float vDst; uniform sampler2D dPasto; uniform sampler2D dArena;')
+        .replace('#include <common>', `#include <common>
+varying vec2 vWXZ; varying float vDst;
+${PBR_GLSL}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 nmT = vec2(0.0); float kRt = 0.96;
         {
-          vec3 gp = texture2D(dPasto, vWXZ * 0.37).rgb, ga = texture2D(dArena, vWXZ * 0.29).rgb;
-          vec3 gp2 = texture2D(dPasto, vWXZ * 0.031 + 0.3).rgb, ga2 = texture2D(dArena, vWXZ * 0.027 + 0.6).rgb;
-          vec3 pm = textureLod(dPasto, vec2(.5), 10.).rgb, am = textureLod(dArena, vec2(.5), 10.).rgb;
+          float Ls = lumOf(diffuseColor.rgb);
           float verde = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 7.0, 0., 1.);
-          vec3 d1 = mix(ga / max(am, .02), gp / max(pm, .02), verde);
-          vec3 d2 = mix(ga2 / max(am, .02), gp2 / max(pm, .02), verde);
-          float k = 1.0 - smoothstep(40., 520., vDst);
-          float k2 = 1.0 - smoothstep(300., 2500., vDst);
-          vec3 mod1 = mix(vec3(1.), clamp(d1, .25, 2.2), .62 * k);
-          vec3 mod2 = mix(vec3(1.), clamp(d2, .4, 1.8), .45 * k2);
-          diffuseColor.rgb *= mod1 * mod2;
-          // la imagen ya trae luz y sombra horneadas: se trata como albedo atenuado y calido para no duplicar la luz
-          diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.10)) * vec3(0.86, 0.82, 0.74);
-        }`);
+          float wS = smoothstep(0.16, 0.36, Ls) * (1.0 - verde), wF = verde, wD = max(0.0, 1.0 - wS - wF);
+          vec2 p1 = vWXZ * 0.42, p2 = vWXZ * 0.061 + 0.37;
+          vec3 cS = pC(8, p1), cD = pC(9, p1 * 0.85), cF = pC(10, p1 * 0.9);
+          vec3 nS = pN(8, p1), nD = pN(9, p1 * 0.85), nF = pN(10, p1 * 0.9);
+          float d1 = wS * lumOf(cS) / uLumA[8] + wD * lumOf(cD) / uLumA[9] + wF * lumOf(cF) / uLumA[10];
+          float d2 = wS * lumOf(pC(8, p2)) / uLumA[8] + wD * lumOf(pC(9, p2)) / uLumA[9] + wF * lumOf(pC(10, p2)) / uLumA[10];
+          float k = 1.0 - smoothstep(30., 420., vDst), k2 = 1.0 - smoothstep(200., 2400., vDst);
+          diffuseColor.rgb *= mix(1.0, clamp(d1, 0.4, 1.9), 0.85 * k) * mix(1.0, clamp(d2, 0.55, 1.6), 0.5 * k2);
+          nmT = ((wS * nS.xy + wD * nD.xy + wF * nF.xy) * 2.0 - 1.0) * k;
+          kRt = wS * nS.z + wD * nD.z + wF * nF.z;
+          diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.10)) * vec3(0.90, 0.85, 0.77);
+        }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(kRt * 1.1, 0.6, 1.0);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+normal = normalize(normal + (viewMatrix * vec4(nmT.x, 0.0, nmT.y, 0.0)).xyz * 0.9);`);
     };
     return mat;
   }

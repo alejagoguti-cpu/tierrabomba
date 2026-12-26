@@ -33,7 +33,9 @@ export class Arboles {
           vOk = (tiene3d > 0.5 && d < uCerca) ? 0.0 : 1.0;
           float talla = (tipo < 0.5 ? ${TALLA[0].toFixed(1)} : tipo < 1.5 ? ${TALLA[1].toFixed(1)} : ${TALLA[2].toFixed(1)}) * iInf.y;
           vec3 v = uCam - iPos; vec2 h = normalize(v.xz + 1e-5); vec3 right = vec3(h.y, 0.0, -h.x);
-          vec3 wp = iPos + right * position.x * talla + vec3(0.0, position.y * talla, 0.0);
+          vec3 vn3 = normalize(v + vec3(0.0, 1e-4, 0.0)); float arriba = smoothstep(0.35, 0.85, vn3.y);
+          vec3 upc = normalize(cross(vn3, right)); vec3 upv = normalize(mix(vec3(0.0, 1.0, 0.0), upc * sign(upc.y + 1e-5), arriba));
+          vec3 wp = iPos + vec3(0.0, talla * 0.5 * arriba, 0.0) + right * position.x * talla + upv * position.y * talla * (1.0 - 0.4 * arriba);
           vUv = uv; vCel = iInf.x; vSh = position.y;
           vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * mvPosition;

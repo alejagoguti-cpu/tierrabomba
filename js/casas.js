@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G, alturaEn } from './geo.js';
+import { PBR_GLSL, unifPBR } from './pbr.js';
 
 // ---------- azar determinista ----------
 const mix32 = (n) => { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; };
@@ -35,22 +36,25 @@ class Acum {
 // tipos de superficie (aInfo.w)
 const K = { MURO: 0, JAMBA: 1, VENTANA: 2, MARCO: 3, PUERTA: 4, ZINC: 10, TEJA: 11, LOSA: 12, CUMBRERA: 13, PLASTICO: 14 };
 
-export function materialCasas(texturas) {
+export function materialCasas() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide });
-  mat.customProgramCacheKey = () => 'casas-tb';
+  mat.customProgramCacheKey = () => 'casas-tb2';
   mat.onBeforeCompile = (sh) => {
+    unifPBR(sh);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; attribute vec2 uvm; varying vec4 vInfo; varying vec2 vUvM; varying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vUvM = uvm; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec4 vInfo; varying vec2 vUvM; varying vec3 vWp;
+${PBR_GLSL}
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p){ return .5 * vn(p) + .25 * vn(p * 2.03 + 7.1) + .125 * vn(p * 4.1 + 3.3) + .0625 * vn(p * 8.3 + 1.7); }`)
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <color_fragment>', `#include <color_fragment>
-float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0); float kEm = 0.0;
+float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
 {
   vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
   vec2 s0 = dFdx(vUvM), s1 = dFdy(vUvM);
@@ -62,111 +66,101 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0); float kEm = 0.0;
   float aa = 1.0 - smoothstep(0.05, 0.5, fw);
   float kind = vInfo.w; float seed = vInfo.y; vec2 uv = vUvM;
   vec3 base = diffuseColor.rgb; vec3 col = base;
-  float dist = length(vViewPosition);
-  if (kind < 0.5) { // ---- muro ----
+  if (kind < 0.5) {
     float H = vInfo.z;
-    if (seed < 0.20) { // bloque a la vista
+    int lyr = seed < 0.20 ? 2 : (seed < 0.62 ? 0 : 1);
+    vec2 tp = uv * (lyr == 2 ? 0.62 : 0.5) + vec2(seed * 7.0, seed * 3.0);
+    vec3 tc = pC(lyr, tp); vec3 tn = pN(lyr, tp);
+    float Ln = lumOf(tc) / uLumA[lyr];
+    if (lyr == 2) {
       float row = uv.y / 0.19; float off = mod(floor(row), 2.0) * 0.2;
       vec2 cell = vec2(floor((uv.x + off) / 0.39), floor(row));
       float ly = fract(row), lx = fract((uv.x + off) / 0.39);
       float mort = 1.0 - smoothstep(0.0, 0.05, min(min(ly, 1.0 - ly) * 0.19, min(lx, 1.0 - lx) * 0.39) - 0.006);
-      float tono = 0.80 + 0.35 * h21(cell + seed * 19.0);
-      vec3 bl = vec3(0.50, 0.49, 0.46) * tono * (0.9 + 0.2 * fbm(uv * 14.0));
-      col = mix(bl, vec3(0.62, 0.60, 0.56), mort * aa);
-      nPert += (T * (lx - .5) * 0.0 + B * (ly - .5) * 0.0);
-    } else { // revoque pintado
-      float m = fbm(uv * vec2(2.4, 2.4) + seed * 31.0);
-      col = base * (0.88 + 0.22 * m);
-      float peel = smoothstep(0.80, 0.86, fbm(uv * 1.9 + seed * 11.0 + 5.0));
-      col = mix(col, vec3(0.50, 0.49, 0.46) * (0.9 + 0.2 * m), peel * 0.85);
-      float cr = smoothstep(0.006, 0.0, abs(fbm(uv * vec2(1.3, 1.1) + 9.0) - 0.5) - 0.002);
-      col *= 1.0 - 0.10 * cr * aa;
+      float tono = 0.80 + 0.36 * h21(cell + seed * 19.0);
+      col = clamp(tc * (0.36 / uLumA[2]), 0.0, 1.0) * tono;
+      col = mix(col, vec3(0.50, 0.49, 0.45) * (0.8 + 0.4 * fbm(uv * 11.0)), mort * (0.35 + 0.65 * aa));
+      nPert += B * ((ly - 0.5) * 0.0) + T * 0.0;
     }
+    else col = base * clamp(pow(Ln, 0.9), 0.30, 1.9);
+    col = mix(base * (lyr == 2 ? 0.55 : 1.0), col, 0.35 + 0.65 * aa);
+    vec2 nm = (tn.xy * 2.0 - 1.0);
+    nPert += (T * nm.x + B * nm.y) * (lyr == 2 ? 0.95 : 0.7) * aa;
+    kR = clamp(tn.z * 1.15, 0.5, 1.0);
     float damp = smoothstep(1.05, 0.0, uv.y) * (0.45 + 0.55 * fbm(vec2(uv.x * 1.8, uv.y * 5.0 + seed * 7.0)));
-    col = mix(col, vec3(0.20, 0.18, 0.13) * 0.9, clamp(damp * 0.75, 0.0, 0.8));
-    col = mix(col, vec3(0.16, 0.22, 0.10), smoothstep(0.65, 0.2, uv.y) * smoothstep(0.55, 0.8, fbm(uv * 3.0 + 2.0)) * 0.6);
+    col = mix(col, vec3(0.20, 0.17, 0.12), clamp(damp * 0.70, 0.0, 0.8));
+    col = mix(col, vec3(0.13, 0.19, 0.08), smoothstep(0.62, 0.18, uv.y) * smoothstep(0.55, 0.8, fbm(uv * 3.0 + 2.0)) * 0.55);
     float st = vn(vec2(uv.x * 5.5, uv.y * 0.35 + seed * 3.0)); float top = smoothstep(H - 1.2, H + 0.1, uv.y);
-    col *= 1.0 - 0.28 * st * top;
-    float plinto = smoothstep(0.42, 0.34, uv.y); col = mix(col, vec3(0.30, 0.29, 0.27) * (0.85 + 0.3 * fbm(uv * 9.0)), plinto * 0.9);
-    col = mix(base * 0.8, col, aa); kR = 0.93;
-  } else if (kind < 1.5) { // ---- jamba (hueco de ventana/puerta) ----
-    float prof = clamp(uv.x, 0.0, 1.0); col = base * mix(0.9, 0.38, prof) * (0.9 + 0.2 * fbm(uv * 20.0)); kR = 0.95;
-  } else if (kind < 2.5) { // ---- fondo de ventana ----
+    col *= 1.0 - 0.30 * st * top;
+    float plinto = smoothstep(0.42, 0.34, uv.y);
+    vec3 ct = pC(5, uv * 0.9); col = mix(col, ct * (0.20 / uLumA[5]), plinto * 0.92);
+  } else if (kind < 1.5) {
+    float prof = clamp(uv.x, 0.0, 1.0); vec3 tc = pC(0, uv * 1.3); col = base * mix(0.9, 0.38, prof) * clamp(lumOf(tc) / uLumA[0], 0.5, 1.6); kR = 0.95;
+  } else if (kind < 2.5) {
     float w = vInfo.x, hh = vInfo.z; float stl = floor(vInfo.y * 4.0); vec2 p = uv;
     vec3 inside = vec3(0.012, 0.010, 0.009) + vec3(0.035, 0.03, 0.022) * smoothstep(0.0, hh, p.y) * h21(vec2(seed, 3.0));
     float cort = step(0.55, h21(vec2(seed * 9.0, 5.0)));
     if (cort > 0.5) inside = mix(inside, vec3(0.45, 0.38, 0.30) * (0.4 + 0.5 * h21(vec2(seed, 11.0))) * (0.55 + 0.45 * vn(vec2(p.x * 30.0, p.y * 3.0))), 0.85);
     col = inside; kR = 0.8;
     vec3 metal = mix(vec3(0.04, 0.05, 0.05), mix(vec3(0.85, 0.84, 0.80), vec3(0.10, 0.30, 0.20), step(0.5, h21(vec2(seed, 17.0)))), step(0.35, h21(vec2(seed, 13.0))));
-    if (stl == 0.0 || stl == 3.0) { // reja de varillas
+    if (stl == 0.0 || stl == 3.0) {
       float bx = abs(fract(p.x / 0.11) - 0.5) * 0.11; float bar = 1.0 - smoothstep(0.006, 0.011, bx);
       float rail = 1.0 - smoothstep(0.008, 0.016, min(abs(p.y - hh * 0.33), abs(p.y - hh * 0.66)));
       float bord = 1.0 - smoothstep(0.02, 0.034, min(min(p.x, w - p.x), min(p.y, hh - p.y)));
       float m = max(max(bar, rail * 0.9), bord) * aa + (1.0 - aa) * 0.35;
       col = mix(col, metal * (0.8 + 0.3 * fbm(p * 30.0)), m); kM = 0.4 * m; kR = mix(0.8, 0.5, m);
-    } else if (stl == 1.0) { // persiana de lamas de madera
+    } else if (stl == 1.0) {
       float ly = fract(p.y / 0.052); float lama = smoothstep(0.0, 0.18, ly) * (1.0 - smoothstep(0.78, 1.0, ly));
       vec3 madera = vec3(0.34, 0.19, 0.09) * (0.75 + 0.5 * vn(vec2(p.x * 60.0, floor(p.y / 0.052) * 3.1)));
       col = mix(col * 0.6, madera * (0.6 + 0.5 * ly), lama * aa + (1.0 - aa) * 0.7);
       col = mix(col, vec3(0.30, 0.17, 0.08), 1.0 - smoothstep(0.03, 0.05, min(min(p.x, w - p.x), min(p.y, hh - p.y)))); kR = 0.7;
-    } else { // postigos de madera cerrados
+    } else {
       float mid = 1.0 - smoothstep(0.004, 0.012, abs(p.x - w * 0.5));
       float cp = h21(vec2(seed, 23.0)); vec3 madera = (cp < 0.45 ? vec3(0.36, 0.20, 0.10) : cp < 0.7 ? vec3(0.16, 0.30, 0.20) : cp < 0.88 ? vec3(0.62, 0.58, 0.48) : vec3(0.45, 0.14, 0.10)) * (0.7 + 0.5 * vn(vec2(p.x * 8.0, p.y * 70.0)));
-      float pan = 1.0 - smoothstep(0.004, 0.012, min(abs(fract(p.x / (w * 0.5)) - 0.5) * (w * 0.5) - w * 0.17, 1.0));
       col = madera * (1.0 - 0.45 * mid) * (0.9 - 0.2 * step(abs(p.y - hh * 0.5), hh * 0.05)); kR = 0.75;
     }
-  } else if (kind < 3.5) { // ---- marco ----
+  } else if (kind < 3.5) {
     col = base * (0.85 + 0.2 * fbm(uv * 25.0)); col = mix(col, vec3(0.3, 0.28, 0.24), smoothstep(0.7, 0.9, fbm(uv * 6.0)) * 0.5); kR = 0.8;
-  } else if (kind < 4.5) { // ---- puerta ----
+  } else if (kind < 4.5) {
     float w = vInfo.x, hh = vInfo.z; float tipo = floor(vInfo.y * 3.0); vec2 p = uv;
     vec3 c1 = mix(vec3(0.33, 0.18, 0.08), vec3(0.15, 0.30, 0.40), step(0.66, h21(vec2(seed, 41.0))));
-    if (tipo < 1.0) { // tablero de madera
-      float g = vn(vec2(p.x * 9.0, p.y * 90.0));
-      float f = 1.0 - smoothstep(0.012, 0.03, min(abs(p.x - w * 0.5), 1.0));
-      vec2 q = vec2(abs(p.x - w * 0.5) / (w * 0.5), p.y / hh);
-      float panel = (1.0 - smoothstep(0.0, 0.05, abs(max(q.x - 0.62, max(abs(q.y - 0.7) - 0.18, -(abs(q.y - 0.7) - 0.17)))) - 0.0));
-      col = c1 * (0.65 + 0.5 * g); col *= 1.0 - 0.35 * (1.0 - smoothstep(0.55, 0.62, q.x) * 0.0) * f; kR = 0.7;
-    } else if (tipo < 2.0) { // lamina metalica pintada
+    if (tipo < 1.0) { float g = vn(vec2(p.x * 9.0, p.y * 90.0)); col = c1 * (0.65 + 0.5 * g); kR = 0.7; }
+    else if (tipo < 2.0) {
       vec3 c2 = mix(vec3(0.10, 0.28, 0.20), vec3(0.45, 0.10, 0.08), step(0.5, h21(vec2(seed, 43.0))));
       float rib = 0.5 + 0.5 * sin(p.x * 60.0);
-      col = c2 * (0.7 + 0.25 * rib) * (0.8 + 0.3 * fbm(p * 12.0)); col = mix(col, vec3(0.30, 0.17, 0.08), smoothstep(0.7, 0.9, fbm(p * 5.0 + 3.0)) * 0.6);
-      kM = 0.35; kR = 0.55;
-    } else { // reja y madera
+      col = c2 * (0.7 + 0.25 * rib) * (0.8 + 0.3 * fbm(p * 12.0)); col = mix(col, vec3(0.30, 0.17, 0.08), smoothstep(0.7, 0.9, fbm(p * 5.0 + 3.0)) * 0.6); kM = 0.35; kR = 0.55;
+    } else {
       float bar = 1.0 - smoothstep(0.006, 0.011, abs(fract(p.x / 0.1) - 0.5) * 0.1);
       col = mix(vec3(0.02), vec3(0.06, 0.08, 0.07) * 1.8, bar); kM = 0.3 * bar; kR = 0.6;
     }
-  } else if (kind < 10.5) { // ---- zinc ----
-    float ph = uv.x * 6.2831853 / 0.076; float rib = sin(ph);
-    nPert += T * (cos(ph) * 0.55 * aa);
-    float mancha = fbm(vec2(uv.x * 0.7, uv.y * 0.5) + seed * 13.0); float oxi = smoothstep(0.56, 0.78, mancha);
-    col = base * (0.86 + 0.12 * rib * aa + 0.16 * fbm(uv * vec2(1.2, 0.6)));
-    col = mix(col, vec3(0.42, 0.20, 0.10) * (0.7 + 0.5 * fbm(uv * 5.0)), oxi * 0.55);
-    float lap = 1.0 - smoothstep(0.0, 0.03, abs(fract(uv.y / 1.83) - 0.0) * 1.83); col *= 1.0 - 0.35 * lap * aa;
-    float suc = smoothstep(0.0, 0.4, fbm(vec2(uv.x * 3.0, uv.y * 0.15) + 4.0)); col *= 0.9 + 0.12 * suc;
-    kM = mix(0.65, 0.2, oxi); kR = mix(0.36, 0.7, oxi);
-  } else if (kind < 11.5) { // ---- teja de barro ----
-    float tw = 0.19; float cu = uv.x / tw; float ph = fract(cu) * 6.2831853;
-    nPert += T * (-cos(ph) * 0.7 * aa) + B * (0.0);
-    float rowv = uv.y / 0.36; float rr = fract(rowv);
-    vec2 cell = vec2(floor(cu), floor(rowv)); float t = h21(cell + seed * 5.0);
-    float sol = smoothstep(0.0, 0.10, rr) * (1.0 - 0.0);
-    col = base * (0.72 + 0.5 * t) * (0.85 + 0.2 * fbm(uv * 8.0)) * (0.6 + 0.4 * sol) * (0.8 + 0.2 * (0.5 + 0.5 * cos(ph)));
-    col = mix(col, vec3(0.16, 0.22, 0.10), smoothstep(0.62, 0.8, fbm(uv * 2.2 + 7.0)) * 0.55);
-    col = mix(base * 0.8, col, aa); kR = 0.85;
-  } else if (kind < 12.5) { // ---- losa de concreto ----
-    float m = fbm(vWp.xz * 1.3 + seed * 17.0);
-    col = base * (0.80 + 0.30 * m) * (0.9 + 0.2 * fbm(vWp.xz * 11.0));
-    col = mix(col, vec3(0.13, 0.16, 0.09), smoothstep(0.58, 0.8, fbm(vWp.xz * 0.8 + 3.0)) * 0.5);
-    float jn = 1.0 - smoothstep(0.0, 0.025, min(abs(fract(vWp.x / 3.1) - 0.5), 1.0) * 0.0 + abs(fract(vWp.z / 3.7) - 0.5) * 0.0 + 1.0); col *= 1.0 - 0.0 * jn;
-    kR = 0.95;
-  } else if (kind < 13.5) { // ---- cumbrera ----
-    col = base * (0.8 + 0.3 * fbm(uv * 14.0)); kM = 0.2; kR = 0.7;
-  } else { // ---- plastico (tinaco) ----
-    col = base * (0.85 + 0.2 * fbm(uv * 6.0)); kR = 0.4;
-  }
+  } else if (kind < 10.5) {
+    vec2 tp = vec2(uv.x * 0.95, uv.y * 0.95) + seed * 5.0; vec3 tc = pC(3, tp); vec3 tn = pN(3, tp);
+    float Ln = lumOf(tc) / uLumA[3];
+    vec3 tint = base * clamp(Ln, 0.45, 1.6);
+    col = mix(tc * 0.9, tint, 0.62);
+    vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 1.0 * aa;
+    float oxi = smoothstep(0.58, 0.8, fbm(vec2(uv.x * 0.7, uv.y * 0.5) + seed * 13.0));
+    col = mix(col, vec3(0.40, 0.19, 0.09) * (0.6 + 0.6 * fbm(uv * 5.0)), oxi * 0.5);
+    float lap = 1.0 - smoothstep(0.0, 0.035, abs(fract(uv.y / 1.83)) * 1.83); col *= 1.0 - 0.30 * lap * aa;
+    kM = mix(0.7, 0.15, oxi); kR = mix(clamp(tn.z, 0.3, 0.7), 0.75, oxi);
+  } else if (kind < 11.5) {
+    vec2 tp = uv * 0.85 + seed * 3.0; vec3 tc = pC(4, tp); vec3 tn = pN(4, tp);
+    float Ln = lumOf(tc) / uLumA[4];
+    col = mix(tc, base * clamp(Ln, 0.4, 1.7), 0.45);
+    vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 0.9 * aa;
+    col = mix(col, vec3(0.14, 0.20, 0.09), smoothstep(0.62, 0.8, fbm(uv * 2.2 + 7.0)) * 0.55);
+    kR = clamp(tn.z * 1.1, 0.55, 1.0);
+  } else if (kind < 12.5) {
+    vec2 tp = vWp.xz * 0.45 + seed * 11.0; vec3 tc = pC(5, tp); vec3 tn = pN(5, tp);
+    float Ln = lumOf(tc) / uLumA[5];
+    col = base * clamp(Ln, 0.35, 1.8);
+    col = mix(col, vec3(0.11, 0.15, 0.08), smoothstep(0.58, 0.8, fbm(vWp.xz * 0.8 + 3.0)) * 0.45);
+    vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 0.4 * aa; kR = clamp(tn.z * 1.1, 0.6, 1.0);
+  } else if (kind < 13.5) {
+    vec3 tc = pC(5, uv * 2.0); col = base * clamp(lumOf(tc) / uLumA[5], 0.4, 1.6); kM = 0.15; kR = 0.7;
+  } else { col = base * (0.85 + 0.2 * fbm(uv * 6.0)); kR = 0.4; }
   diffuseColor.rgb = col;
 }`)
-      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 roughnessFactor = kR; metalnessFactor = kM;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

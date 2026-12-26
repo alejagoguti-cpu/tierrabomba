@@ -7,6 +7,7 @@ import { Controles } from './controles.js';
 import { Casas } from './casas.js';
 import { Vias } from './vias.js';
 import { Arboles } from './arboles.js';
+import { cargarPBR } from './pbr.js';
 
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
@@ -25,6 +26,8 @@ const LUGARES = [
 async function iniciar() {
   dice('Leyendo el relieve…');
   await cargarGeo();
+  dice('Cargando materiales…');
+  await cargarPBR();
   const canvas = $('#c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: !q.has('sinlog'), powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : 1.5));
@@ -80,7 +83,7 @@ async function iniciar() {
   dice('Levantando las casas…');
   const [casasD, viasD] = await Promise.all([fetch('datos/casas.json').then(r => r.json()), fetch('datos/vias.json').then(r => r.json())]);
   const casas = new Casas(escena, casasD, viasD);
-  const vias = new Vias(escena, viasD);
+  const vias = new Vias(escena, viasD, casas);
   const arboles = new Arboles(escena, renderer, { sol: luzSol, hemi });
   const ctl = new Controles(cam, canvas, terreno);
   ctl.colision = (a, b, c, d) => casas.colision(a, b, c, d);
