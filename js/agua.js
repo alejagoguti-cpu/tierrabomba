@@ -1,0 +1,60 @@
+import * as THREE from 'three';
+import { G } from './geo.js';
+
+// Mar: plano unico. La profundidad sale de la malla de relieve (textura R8); en la orilla se ve el fondo y espuma.
+export class Agua {
+  constructor(escena) {
+    const m = G.meta, gw = G.gw, gh = G.gh;
+    const d = new Uint8Array(gw * gh);
+    for (let i = 0; i < d.length; i++) d[i] = Math.max(0, Math.min(255, Math.round((-G.h[i] / 24) * 255)));
+    const tex = new THREE.DataTexture(d, gw, gh, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;
+    const nrm = new THREE.TextureLoader().load('g/tex/water_normals_fine.jpg');
+    nrm.wrapS = nrm.wrapT = THREE.RepeatWrapping; nrm.anisotropy = 8;
+    this.u = {
+      uDepth: { value: tex }, uNorm: { value: nrm }, uTime: { value: 0 },
+      uK: { value: 1 / (gw * m.cell * m.mpp) }, uC: { value: (m.w / 2) / (gw * m.cell) },
+      uKz: { value: 1 / (gh * m.cell * m.mpp) }, uCz: { value: (m.h / 2) / (gh * m.cell) },
+    };
+    const mat = new THREE.MeshStandardMaterial({ color: 0x0b5a63, roughness: 0.06, metalness: 0.0, transparent: true, envMapIntensity: 1.0 });
+    mat.customProgramCacheKey = () => 'agua-tb';
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.u);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vW; uniform sampler2D uDepth; uniform sampler2D uNorm; uniform float uTime;
+          uniform float uK, uC, uKz, uCz;`)
+        .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+          vec2 uvD = vec2(vW.x * uK + uC, vW.z * uKz + uCz);
+          float dep = texture2D(uDepth, uvD).r * 24.0;
+          float dist = length(vW - cameraPosition);
+          vec3 somero = vec3(0.10, 0.62, 0.60), medio = vec3(0.03, 0.34, 0.45), hondo = vec3(0.01, 0.10, 0.24);
+          vec3 col = mix(somero, medio, smoothstep(0.3, 6.0, dep));
+          col = mix(col, hondo, smoothstep(5.0, 22.0, dep));
+          diffuseColor.rgb = col;
+          diffuseColor.a = max(clamp(1.0 - exp(-dep * 1.1), 0.05, 0.97), smoothstep(7.0, 14.0, dep));
+          float onda = sin(uTime * 1.3 + vW.x * 0.09 + vW.z * 0.05) * 0.10;
+          float espuma = (1.0 - smoothstep(0.0, 0.42, dep + onda)) * (0.55 + 0.45 * sin(vW.x * 0.35 + vW.z * 0.29 + uTime * 0.8));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.92), clamp(espuma, 0., 1.) * 0.85);
+          diffuseColor.a = max(diffuseColor.a, clamp(espuma, 0., 1.) * 0.85);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            vec2 p = vW.xz;
+            vec3 n1 = texture2D(uNorm, p * 0.045 + vec2(uTime * 0.012, uTime * 0.006)).xyz * 2.0 - 1.0;
+            vec3 n2 = texture2D(uNorm, p * 0.11 - vec2(uTime * 0.017, -uTime * 0.01)).xyz * 2.0 - 1.0;
+            vec3 n3 = texture2D(uNorm, p * 0.4 + vec2(uTime * 0.03, uTime * 0.02)).xyz * 2.0 - 1.0;
+            float f = 1.0 - smoothstep(120.0, 1800.0, length(vW - cameraPosition));
+            vec3 nw = normalize(vec3((n1.x + n2.x * 0.7 + n3.x * 0.4 * f) * (0.35 + 0.65 * f), 1.0, (n1.y + n2.y * 0.7 + n3.y * 0.4 * f) * (0.35 + 0.65 * f)));
+            normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
+          }`);
+    };
+    this.malla = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), mat);
+    this.malla.rotation.x = -Math.PI / 2; this.malla.position.y = 0.0; this.malla.renderOrder = 2;
+    this.malla.position.set(0, 0, 0);
+    escena.add(this.malla);
+  }
+  actualizar(t) { this.u.uTime.value = t; }
+}
