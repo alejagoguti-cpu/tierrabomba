@@ -132,7 +132,7 @@ float vnV(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); r
         float dfar = length(vViewPosition);
         float kv = 1.0 - smoothstep(25.0, 260.0, dfar);
         diffuseColor.rgb *= mix(1.0, clamp(lumOf(rC) / uLumA[${capa}], 0.45, 1.7), 0.9 * kv);
-        float cerca = 1.0 - smoothstep(35.0, 120.0, dfar);
+        float cerca = 1.0;
         float arenoso = ${capa === 7 ? '1.0' : 'smoothstep(0.50, 0.68, vnV(vWw.xz * 0.3 + 2.0) * 0.65 + vnV(vWw.xz * 2.1) * 0.35)'};
         vec3 cc = pC(21, vWw.xz * 0.4), ca = pC(25, vWw.xz * 0.45), nb = mix(pN(21, vWw.xz * 0.4), pN(25, vWw.xz * 0.45), arenoso);
         vec3 cemento = vec3(0.42, 0.39, 0.32) * clamp(pow(lumOf(cc) / uLumA[21], 0.55), 0.55, 1.35);

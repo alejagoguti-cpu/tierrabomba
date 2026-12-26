@@ -46,46 +46,33 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
         .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 nmT = vec2(0.0); float kRt = 0.96, vCharco = 0.0;
         {
-          float Ls = lumOf(diffuseColor.rgb);
-          float verde = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 7.0, 0., 1.);
-          float wS = smoothstep(0.16, 0.36, Ls) * (1.0 - verde), wF = verde, wD = max(0.0, 1.0 - wS - wF);
-          vec2 p1 = vWXZ * 0.42, p2 = vWXZ * 0.061 + 0.37;
-          vec3 cS = pC(8, p1), cD = pC(9, p1 * 0.85), cF = pC(10, p1 * 0.9);
-          vec3 nS = pN(8, p1), nD = pN(9, p1 * 0.85), nF = pN(10, p1 * 0.9);
-          float d1 = wS * lumOf(cS) / uLumA[8] + wD * lumOf(cD) / uLumA[9] + wF * lumOf(cF) / uLumA[10];
-          float d2 = wS * lumOf(pC(8, p2)) / uLumA[8] + wD * lumOf(pC(9, p2)) / uLumA[9] + wF * lumOf(pC(10, p2)) / uLumA[10];
-          float k = 1.0 - smoothstep(30., 420., vDst), k2 = 1.0 - smoothstep(200., 2400., vDst);
-          diffuseColor.rgb *= mix(1.0, clamp(d1, 0.4, 1.9), 0.85 * k) * mix(1.0, clamp(d2, 0.55, 1.6), 0.5 * k2);
-          nmT = ((wS * nS.xy + wD * nD.xy + wF * nF.xy) * 2.0 - 1.0) * k;
-          kRt = wS * nS.z + wD * nD.z + wF * nF.z;
-          diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.10)) * vec3(0.90, 0.85, 0.77);
-          float kv = (1.0 - smoothstep(30., 110., vDst)) * verde;
-          if (kv > 0.001) {                                  // monte y potrero: pasto y hojarasca fotografiados
-            vec2 h1 = vWXZ * 0.45, h2 = vWXZ * 0.38;
-            float s3 = smoothstep(0.4, 0.62, vnT(vWXZ * 0.19 + 5.0));
-            vec3 pasto = mix(pC(20, h1) * 1.5, pC(10, h2) * 1.9, s3);
-            vec3 nb2 = mix(pN(20, h1), pN(10, h2), s3);
-            diffuseColor.rgb = mix(diffuseColor.rgb, pasto, kv); nmT = mix(nmT, (nb2.xy * 2.0 - 1.0) * 1.2, kv); kRt = mix(kRt, nb2.z, kv);
-          }
-          float kc = (1.0 - smoothstep(30., 110., vDst)) * (1.0 - verde);
-          if (kc > 0.001) {
-            vec2 g1 = vWXZ * 0.45, g2 = vWXZ * 0.33;
-            float s1 = smoothstep(0.40, 0.66, vnT(vWXZ * 0.14) * 0.7 + vnT(vWXZ * 0.8) * 0.3);
-            vec3 cA = pC(25, g1), cB = pC(7, g2);
-            float lA = lumOf(cA) / uLumA[25], lB = lumOf(cB) / uLumA[7];
-            vec3 arena = vec3(0.47, 0.38, 0.25) * clamp(pow(lA, 1.25), 0.35, 1.9);
-            vec3 cascajo = vec3(0.33, 0.28, 0.20) * clamp(pow(lB, 1.2), 0.3, 2.0);
-            vec3 suelo = mix(arena, cascajo, s1);
-            suelo *= 0.82 + 0.36 * vnT(vWXZ * 0.35 + 11.0);
-            vec3 nb = mix(pN(25, g1), pN(7, g2), s1);
-            diffuseColor.rgb = mix(diffuseColor.rgb, suelo, kc);
-            nmT = mix(nmT, (nb.xy * 2.0 - 1.0) * 1.3, kc); kRt = mix(kRt, nb.z, kc);
-            float m2 = vnT(vWXZ * 0.13 + 3.0) * 0.68 + vnT(vWXZ * 0.75) * 0.32 - (lA - 1.0) * 0.045;
-            float orilla = smoothstep(0.70, 0.80, m2) * kc, charco = smoothstep(0.795, 0.815, m2) * kc;
-            diffuseColor.rgb *= 1.0 - 0.4 * orilla;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.07, 0.04), charco);
-            nmT *= 1.0 - charco; kRt = mix(kRt, 0.12, charco); vCharco = charco;
-          }
+          // la foto aérea no se ve: solo dice, muy borrosa, dónde hay monte y dónde tierra
+          vec3 cl = texture2D(map, vMapUv, 3.5).rgb;
+          float verde = max(smoothstep(0.78, 0.98, cl.g / (cl.r + 0.002)) * (1.0 - smoothstep(0.20, 0.36, lumOf(cl))), 1.0 - smoothstep(0.085, 0.16, lumOf(cl)));   // la tierra es rojiza y clara; el monte no
+          float cerca = 1.0 - smoothstep(30.0, 260.0, vDst);
+          float m1 = vnT(vWXZ * 0.14) * 0.7 + vnT(vWXZ * 0.8) * 0.3, m3 = vnT(vWXZ * 0.19 + 5.0) * 0.65 + vnT(vWXZ * 1.1) * 0.35;
+          float grande = vnT(vWXZ * 0.018) * 0.55 + vnT(vWXZ * 0.0047 + 3.0) * 0.45;   // manchones que se ven desde el aire
+
+          vec2 g1 = vWXZ * 0.45, g2 = vWXZ * 0.33, h1 = vWXZ * 0.45, h2 = vWXZ * 0.38;
+          float s1 = smoothstep(0.40, 0.66, m1), s3 = smoothstep(0.4, 0.62, m3);
+          vec3 cA = pC(25, g1), cB = pC(7, g2);
+          float lA = lumOf(cA) / uLumA[25], lB = lumOf(cB) / uLumA[7];
+          vec3 suelo = mix(vec3(0.47, 0.38, 0.25) * clamp(pow(lA, 1.25), 0.35, 1.9), vec3(0.33, 0.28, 0.20) * clamp(pow(lB, 1.2), 0.3, 2.0), s1);
+          suelo = mix(suelo, vec3(0.24, 0.17, 0.10) * clamp(lA, 0.4, 1.7), smoothstep(0.5, 0.72, grande));
+          float hoja = lumOf(pC(20, h1)) / uLumA[20] * (1.0 - s3) + lumOf(pC(10, h2)) / uLumA[10] * s3;      // el relieve de la foto, en verde
+          vec3 monte = mix(vec3(0.045, 0.085, 0.022), vec3(0.135, 0.150, 0.050), smoothstep(0.25, 0.75, grande * 0.6 + vnT(vWXZ * 0.07) * 0.4)) * clamp(pow(hoja, 0.9), 0.35, 1.8);
+          monte = mix(monte, pC(20, h1) * 1.6, 0.35 * cerca);
+          diffuseColor.rgb = mix(suelo * (0.82 + 0.36 * vnT(vWXZ * 0.35 + 11.0)), monte, verde) * (0.85 + 0.3 * vnT(vWXZ * 0.06 + 20.0));
+
+          vec3 nS = mix(pN(25, g1), pN(7, g2), s1), nM = mix(pN(20, h1), pN(10, h2), s3), nb = mix(nS, nM, verde);
+          nmT = (nb.xy * 2.0 - 1.0) * 1.25 * cerca; kRt = mix(0.95, nb.z, cerca);
+
+          float kc = cerca * (1.0 - verde);
+          float m2 = vnT(vWXZ * 0.13 + 3.0) * 0.68 + vnT(vWXZ * 0.75) * 0.32 - (lA - 1.0) * 0.045;
+          float orilla = smoothstep(0.70, 0.80, m2) * kc, charco = smoothstep(0.795, 0.815, m2) * kc;
+          diffuseColor.rgb *= 1.0 - 0.4 * orilla;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.07, 0.04), charco);
+          nmT *= 1.0 - charco; kRt = mix(kRt, 0.12, charco); vCharco = charco;
         }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(clamp(kRt * 1.1, 0.5, 1.0), 0.12, vCharco);`)
