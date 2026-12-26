@@ -354,6 +354,7 @@ export class Casas {
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const L = this.vp.get((k0 + i) + ',' + (k1 + j)); if (!L) continue; for (const [px, pz] of L) { const d = Math.hypot(px - x, pz - z); if (d < best) { best = d; bx = px; bz = pz; } } }
     return [best, bx, bz];
   }
+  cercaDe(x, z, r) { for (const dx of [-r, -r / 2, 0, r / 2, r]) for (const dz of [-r, -r / 2, 0, r / 2, r]) { const L = this.idx.get(this.key(x + dx, z + dz)); if (L && L.length) return true; } return false; }
   ocupado(x, z, excepto) {
     const L = this.idx.get(this.key(x, z)); if (!L) return false;
     for (const c of L) if (c !== excepto && x >= c.bb[0] && x <= c.bb[1] && z >= c.bb[2] && z <= c.bb[3] && dentro(c.pts, x, z)) return true;

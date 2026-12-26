@@ -20,6 +20,8 @@ import { preparar, construir, enSitio, SITIOS } from './equip.js';
 import { Vida } from './vida.js';
 import { sembrarMonte } from './monte.js';
 import { Lanchas } from './lanchas.js';
+import { Rapidas } from './rapidas.js';
+import { Porches } from './porches.js';
 import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
 import { PUNTOS, crearRotulos } from './rotulos.js';
@@ -146,6 +148,9 @@ async function iniciar() {
   arboles.agregar(MOVIL ? todosArb.filter((_, i) => i % 2 === 0) : todosArb);
   const muellesD = await (await fetch('datos/muelles.json')).json();
   const lanchas = new Lanchas(escena, casas, muellesD, (x, z) => fuertes.contiene(x, z));
+  for (const t of lanchas.tripulacion) vida.agregar(...t);
+  const rapidas = new Rapidas(escena, vida);
+  const porches = new Porches(escena, casas, viasD, vida);
   const mundoObj = { fuertes, vida, calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 
   // sombra: sigue a la camara (solo cuando esta cerca del suelo)
@@ -193,7 +198,7 @@ async function iniciar() {
     const enCasa = ctl.modo === 'caminar' && interiores.suelo(cam.position.x, cam.position.z) !== null;
     if (ctl.modo === 'caminar') interiores.actualizar(cam.position.x, cam.position.z, dt);
     ojo += ((enCasa ? 1.75 : 1) - ojo) * Math.min(1, dt * 2.5);      // el ojo se acostumbra a la penumbra
-    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam, ctl.modo === 'caminar'); verSitios(cam); fuertes.actualizar(cam); cano.actualizar(cam); lanchas.actualizar(tt, cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
+    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam, ctl.modo === 'caminar'); verSitios(cam); fuertes.actualizar(cam); cano.actualizar(cam); lanchas.actualizar(tt, cam); porches.actualizar(cam); rapidas.actualizar(tt, cam, 0.35 + 0.65 * Math.min(1, luzSol.intensity / 2.7), renderer.domElement.height); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
     // en el celular las sombras se recalculan solo cuando la cámara se ha movido
     if (MOVIL && (cam.position.distanceTo(ultimaSombra) > Math.max(4, cam.position.y * 0.05) || ++cuentaSombra > 40)) { renderer.shadowMap.needsUpdate = true; ultimaSombra.copy(cam.position); cuentaSombra = 0; }
     rotulos(); verCiudad(cam);
@@ -204,7 +209,7 @@ async function iniciar() {
   let revisa = 0;
   renderer.setAnimationLoop(() => { cuadro(); if (MOVIL && ++revisa % 45 === 1) achicar(escena); });
   window.__visor = {
-    M: mundoObj, cuadro, lanchas,
+    M: mundoObj, cuadro, lanchas, rapidas, porches,
     poner(ojo, mira) { ctl.anim = null; ctl.modo = 'vuelo'; const o = new THREE.Vector3(...ojo), m = new THREE.Vector3(...mira); ctl.t.copy(m); const d = o.clone().sub(m); ctl.dist = d.length(); ctl.yaw = Math.atan2(d.x, d.z); ctl.pitch = Math.asin(d.y / ctl.dist); },
     irA(i) { const L = LUGARES[i]; const [x, z] = L[6] ? [L[1], L[2]] : aEscena(L[1], L[2]); ctl.t.set(x, 0, z); ctl.dist = L[3]; ctl.yaw = L[4]; ctl.pitch = L[5]; },
     verCasa(k, dist = 9, alto = 1.7) { const c = casas.lista[k]; const [x, z] = c.pts[0]; let cx = 0, cz = 0; c.pts.forEach(p => { cx += p[0]; cz += p[1]; }); cx /= c.pts.length; cz /= c.pts.length;
