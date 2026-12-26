@@ -9,8 +9,10 @@ import { manchasPasto } from './colegio.js';
 export class Terreno {
   constructor(escena, renderer, casas = []) {
     // máscara borrosa de dónde hay pueblo: ahí el suelo es tierra; el resto, monte y pasto
-    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1216; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1216); g.filter = 'blur(3px)'; g.fillStyle = '#fff';
-    for (const d of casas) { g.beginPath(); g.arc(((d.p[0] + d.p[4]) / 20 + 3000) / 6.25, ((d.p[1] + d.p[5]) / 20 + 5100) / 6.25, 4.6, 0, 7); g.fill(); }
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1216; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1216);
+    const liso = document.createElement('canvas'); liso.width = 1024; liso.height = 1216; const l = liso.getContext('2d'); l.fillStyle = '#fff'; l.beginPath();
+    for (const d of casas) { const x = ((d.p[0] + d.p[4]) / 20 + 3000) / 6.25, z = ((d.p[1] + d.p[5]) / 20 + 5100) / 6.25; l.moveTo(x + 4.6, z); l.arc(x, z, 4.6, 0, 7); }
+    l.fill(); g.filter = 'blur(3px)'; g.drawImage(liso, 0, 0);                     // el desenfoque, una sola vez
     this.pueblo = new THREE.CanvasTexture(cv); this.pueblo.flipY = false;
     this.escena = escena; this.renderer = renderer;
     this.piezas = [];
