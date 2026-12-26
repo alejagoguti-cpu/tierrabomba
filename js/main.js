@@ -6,6 +6,7 @@ import { Agua } from './agua.js';
 import { Controles } from './controles.js';
 import { Casas } from './casas.js';
 import { Vias } from './vias.js';
+import { Interiores } from './interiores.js';
 import { Arboles } from './arboles.js';
 import { cargarPBR } from './pbr.js';
 
@@ -64,7 +65,7 @@ async function iniciar() {
     luzSol.intensity = 2.5 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.5 + (1 - dia) * 0.4, 0.55 + dia * 0.4);
     hemi.intensity = 0.10 + 0.42 * dia;
     escena.fog.color.setRGB(0.66 * dia + 0.03, 0.77 * dia + 0.04, 0.86 * dia + 0.07);
-    renderer.toneMappingExposure = 0.2 + 0.2 * dia;
+    renderer.toneMappingExposure = 0.2 + 0.2 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
     clearTimeout(pmTimer);
     pmTimer = setTimeout(() => {
       const ant = escena.environment;
@@ -87,13 +88,17 @@ async function iniciar() {
   const arboles = new Arboles(escena, renderer, { sol: luzSol, hemi });
   const ctl = new Controles(cam, canvas, terreno);
   ctl.colision = (a, b, c, d) => casas.colision(a, b, c, d);
-  const mundoObj = { vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
+  const interiores = new Interiores(escena, casas);
+  ctl.piso = (x, z) => interiores.suelo(x, z);
+  const mundoObj = { interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 
   // sombra: sigue a la camara (solo cuando esta cerca del suelo)
   function sombra() {
     const fx = ctl.modo === 'caminar' ? cam.position.x : ctl.t.x, fz = ctl.modo === 'caminar' ? cam.position.z : ctl.t.z;
     const alt = cam.position.y;
     luzSol.castShadow = alt < 700 && sunV.y > 0.05;
+    const medio = ctl.modo === 'caminar' ? 32 : 170;
+    if (sc.right !== medio) { sc.left = sc.bottom = -medio; sc.right = sc.top = medio; sc.updateProjectionMatrix(); luzSol.shadow.normalBias = medio < 100 ? 0.035 : 0.6; luzSol.shadow.bias = medio < 100 ? -0.00015 : -0.0004; }
     luzSol.position.set(fx + sunV.x * 500, Math.max(alturaEn(fx, fz), 0) + sunV.y * 500, fz + sunV.z * 500);
     luzSol.target.position.set(fx, Math.max(alturaEn(fx, fz), 0), fz); luzSol.target.updateMatrixWorld();
   }
@@ -116,10 +121,14 @@ async function iniciar() {
 
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 
-  let t0 = performance.now(), tt = 0, ya = false;
+  let t0 = performance.now(), tt = 0, ya = false, ojo = 1;
   function cuadro(dtForzado) {
     const t1 = performance.now(); const dt = dtForzado ?? Math.min(0.1, (t1 - t0) / 1000); t0 = t1; tt += dt;
-    ctl.actualizar(dt); terreno.actualizar(cam, dt); agua.actualizar(tt, cam); arboles.actualizar(cam, dt); sombra();
+    ctl.actualizar(dt); terreno.actualizar(cam, dt);
+    const enCasa = ctl.modo === 'caminar' && interiores.suelo(cam.position.x, cam.position.z) !== null;
+    if (ctl.modo === 'caminar') interiores.actualizar(cam.position.x, cam.position.z, dt);
+    ojo += ((enCasa ? 1.75 : 1) - ojo) * Math.min(1, dt * 2.5);      // el ojo se acostumbra a la penumbra
+    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); sombra();
     renderer.render(escena, cam);
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }
@@ -132,6 +141,7 @@ async function iniciar() {
     verCasa(k, dist = 9, alto = 1.7) { const c = casas.lista[k]; const [x, z] = c.pts[0]; let cx = 0, cz = 0; c.pts.forEach(p => { cx += p[0]; cz += p[1]; }); cx /= c.pts.length; cz /= c.pts.length;
       const [d, vx, vz] = casas.cercaVia(cx, cz, 80); let dx = (d < 1e8 ? vx - cx : 1), dz = (d < 1e8 ? vz - cz : 0); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       ctl.caminar(cx + dx * dist, cz + dz * dist); ctl.yaw = Math.atan2(dx, dz); ctl.pitch = 0.02; return [cx, cz, c.ar, casas.triangulos]; },
+    casasAbiertas() { return casas.lista.filter(c => c.int && c.int.puerta); },
     caminarEn(lon, lat, yaw = 0) { const [x, z] = aEscena(lon, lat); ctl.caminar(x, z); ctl.yaw = yaw; },
   };
   dice('');

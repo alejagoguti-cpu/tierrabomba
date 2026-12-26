@@ -13,6 +13,7 @@ export class Controles {
     this.teclas = new Set(); this.vel = new THREE.Vector3();
     this.anim = null; this.ray = new THREE.Raycaster();
     this.colision = null;                      // funcion (x,z,nx,nz)->[x,z] puesta por el mundo
+    this.piso = null;                          // funcion (x,z)-> altura del piso dentro de una casa, o null
     this.nombres = { wasd: 0 };
     this._eventos();
   }
@@ -120,14 +121,16 @@ export class Controles {
     if (this.modo === 'caminar') {
       const turbo = T.has('ShiftLeft') || T.has('ShiftRight');
       const rapido = T.has('KeyT');
-      const v = rapido ? 60 : turbo ? 9 : 3.8;
+      const bajoTecho = this.piso && this.piso(this.pos.x, this.pos.z) !== null;
+      const v = bajoTecho ? (turbo ? 3.4 : 2.1) : rapido ? 60 : turbo ? 9 : 3.8;
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       let mx = (fx * fw + rx * dr), mz = (fz * fw + rz * dr); const l = Math.hypot(mx, mz) || 1;
       let nx = this.pos.x + (mx / l) * v * dt * (fw || dr ? 1 : 0), nz = this.pos.z + (mz / l) * v * dt * (fw || dr ? 1 : 0);
       if (this.colision) [nx, nz] = this.colision(this.pos.x, this.pos.z, nx, nz);
       // no se camina mar adentro (el agua llega al pecho)
       if (alturaEn(nx, nz) > -1.0) { this.pos.x = nx; this.pos.z = nz; }
-      const g = Math.max(alturaEn(this.pos.x, this.pos.z), -0.6) + 1.7;
+      const enCasa = this.piso ? this.piso(this.pos.x, this.pos.z) : null;
+      const g = (enCasa ?? Math.max(alturaEn(this.pos.x, this.pos.z), -0.6)) + (enCasa === null ? 1.7 : 1.58);
       this.cy += (g - this.cy) * (1 - Math.exp(-14 * dt));
       cam.position.set(this.pos.x, this.cy, this.pos.z);
       cam.rotation.order = 'YXZ'; cam.rotation.set(-this.pitch, this.yaw, 0);
@@ -149,6 +152,6 @@ export class Controles {
     }
     // plano cercano segun altura sobre el suelo (con buffer logaritmico el rango es holgado)
     cam.near = this.modo === 'caminar' ? 0.15 : Math.max(0.5, Math.min(60, (cam.position.y - Math.max(alturaEn(cam.position.x, cam.position.z), 0)) * 0.02));
-    cam.far = 90000; cam.updateProjectionMatrix();
+    cam.far = 90000; cam.fov = this.modo === 'caminar' ? 66 : 55; cam.updateProjectionMatrix();
   }
 }

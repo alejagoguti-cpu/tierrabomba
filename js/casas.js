@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, alturaEn } from './geo.js';
+import { G, alturaEn, aEscena } from './geo.js';
 import { PBR_GLSL, unifPBR } from './pbr.js';
 
 // ---------- azar determinista ----------
@@ -34,6 +34,9 @@ class Acum {
     return g;
   }
 }
+
+// casas a las que se puede entrar: Bocachica (lon, lat, radio en m)
+const ZONA = [-75.5818, 10.3198, 800];
 
 // tipos de superficie (aInfo.w)
 const K = { MURO: 0, JAMBA: 1, VENTANA: 2, MARCO: 3, PUERTA: 4, ZINC: 10, TEJA: 11, LOSA: 12, CUMBRERA: 13, PLASTICO: 14 };
@@ -100,7 +103,7 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
   } else if (kind < 1.5) {
     float prof = clamp(uv.x, 0.0, 1.0); vec3 tc = pC(0, uv * 1.3); col = base * mix(0.9, 0.38, prof) * clamp(lumOf(tc) / uLumA[0], 0.5, 1.6); kR = 0.95;
   } else if (kind < 2.5) {
-    float w = vInfo.x, hh = vInfo.z; float stl = floor(vInfo.y * 4.0); vec2 p = uv;
+    float w = abs(vInfo.x), hh = vInfo.z; float stl = floor(vInfo.y * 4.0); vec2 p = uv; bool calada = vInfo.x < 0.0;
     vec3 inside = vec3(0.012, 0.010, 0.009) + vec3(0.035, 0.03, 0.022) * smoothstep(0.0, hh, p.y) * h21(vec2(seed, 3.0));
     float cort = step(0.55, h21(vec2(seed * 9.0, 5.0)));
     if (cort > 0.5) inside = mix(inside, vec3(0.45, 0.38, 0.30) * (0.4 + 0.5 * h21(vec2(seed, 11.0))) * (0.55 + 0.45 * vn(vec2(p.x * 30.0, p.y * 3.0))), 0.85);
@@ -111,6 +114,7 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
       float rail = 1.0 - smoothstep(0.008, 0.016, min(abs(p.y - hh * 0.33), abs(p.y - hh * 0.66)));
       float bord = 1.0 - smoothstep(0.02, 0.034, min(min(p.x, w - p.x), min(p.y, hh - p.y)));
       float m = max(max(bar, rail * 0.9), bord) * aa + (1.0 - aa) * 0.35;
+      if (calada && m < 0.45) discard;
       col = mix(col, metal * (0.8 + 0.3 * fbm(p * 30.0)), m); kM = 0.4 * m; kR = mix(0.8, 0.5, m);
     } else if (stl == 1.0) {
       float ly = fract(p.y / 0.052); float lama = smoothstep(0.0, 0.18, ly) * (1.0 - smoothstep(0.78, 1.0, ly));
@@ -176,6 +180,15 @@ normal = normalize(normal + nPert);`);
 }
 
 // ---------- construccion ----------
+// bloque de concreto orientado (gradas de entrada)
+function caja(A, cx, cz, ux, uz, ancho, fondo, y0, y1, col) {
+  const vx = -uz, vz = ux, inf = [1, 0.3, 1, K.CUMBRERA];
+  const p = (a, b, y) => [cx + ux * a * ancho / 2 + vx * b * fondo / 2, y, cz + uz * a * ancho / 2 + vz * b * fondo / 2];
+  A.quad(p(-1, -1, y1), p(1, -1, y1), p(1, 1, y1), p(-1, 1, y1), [0, 1, 0], [0, 0], [ancho, 0], [ancho, fondo], [0, fondo], col, inf);
+  for (const [a, b, c, d, n] of [[-1, -1, 1, -1, [-vx, 0, -vz]], [1, -1, 1, 1, [ux, 0, uz]], [1, 1, -1, 1, [vx, 0, vz]], [-1, 1, -1, -1, [-ux, 0, -uz]]])
+    A.quad(p(a, b, y0), p(c, d, y0), p(c, d, y1), p(a, b, y1), n, [0, 0], [ancho, 0], [ancho, y1 - y0], [0, y1 - y0], col, inf);
+}
+
 function orientada(pts) {            // rectangulo de menor area que encierra la huella
   let mejor = null;
   for (let a = 0; a < 90; a += 2) {
@@ -207,7 +220,7 @@ export class Casas {
       for (let k = 0; k < d.p.length; k += 2) pts.push([d.p[k] / 10, d.p[k + 1] / 10]);
       if (area(pts) < 0) pts.reverse();
       if (Math.abs(area(pts)) < 6) continue;
-      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: d.at || null });
+      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: d.at || null, int: null });
     }
     // indice espacial de huellas y de vias
     this.celda = 40; this.idx = new Map(); this.vp = new Map();
@@ -230,8 +243,10 @@ export class Casas {
     }
     // construir por piezas (para recortar sombras y vista)
     const grupos = new Map();
+    const [ex0, ez0] = aEscena(ZONA[0], ZONA[1]);
     for (const c of this.lista) {
       const cx = c.pts[0][0], cz = c.pts[0][1];
+      c.abierta = Math.hypot(cx - ex0, cz - ez0) < ZONA[2];
       const pi = Math.floor((cx / m.mpp + m.w / 2) / m.pieza), pj = Math.floor((cz / m.mpp + m.h / 2) / m.pieza);
       const k = pi + ',' + pj; if (!grupos.has(k)) grupos.set(k, new Acum());
       this.construir(c, grupos.get(k));
@@ -260,16 +275,37 @@ export class Casas {
     const choca = (x, z) => {
       const L = this.idx.get(this.key(x, z)); if (!L) return false;
       for (const c of L) {
+        if (c.int) continue;
         if (x < c.bb[0] - 0.5 || x > c.bb[1] + 0.5 || z < c.bb[2] - 0.5 || z > c.bb[3] + 0.5) continue;
         if (dentro(c.pts, x, z)) return true;
         const p = c.pts; for (let i = 0; i < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length]; const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 0.4) return true; }
       }
       return false;
     };
-    if (!choca(x1, z1)) return [x1, z1];
-    if (!choca(x1, z0)) return [x1, z0];
-    if (!choca(x0, z1)) return [x0, z1];
+    const muro = (x, z) => this.chocaMuro(x0, z0, x, z);
+    const libre = (x, z) => !choca(x, z) && !muro(x, z);
+    if (libre(x1, z1)) return [x1, z1];
+    if (libre(x1, z0)) return [x1, z0];
+    if (libre(x0, z1)) return [x0, z1];
     return [x0, z0];
+  }
+
+  // muros con vanos de las casas abiertas: se compara la distancia antes y despues para poder salir
+  chocaMuro(x0, z0, x, z) {
+    const L = this.idx.get(this.key(x, z)); if (!L) return false;
+    const dist = (s, px, pz) => { const dx = s[2] - s[0], dz = s[3] - s[1], t = Math.max(0, Math.min(1, ((px - s[0]) * dx + (pz - s[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - s[0] - dx * t, pz - s[1] - dz * t); };
+    for (const c of L) {
+      if (!c.int) continue;
+      for (const s of c.int.muros) { const d = dist(s, x, z); if (d < 0.27 && d < dist(s, x0, z0) - 1e-5) return true; }
+      for (const [ox, oz, r] of c.int.estorbos) { const d = Math.hypot(x - ox, z - oz); if (d < r + 0.2 && d < Math.hypot(x0 - ox, z0 - oz) - 1e-5) return true; }
+    }
+    return false;
+  }
+  // casa abierta que contiene el punto
+  casaEn(x, z) {
+    const L = this.idx.get(this.key(x, z)); if (!L) return null;
+    for (const c of L) if (c.int && x >= c.bb[0] && x <= c.bb[1] && z >= c.bb[2] && z <= c.bb[3] && dentro(c.pts, x, z)) return c;
+    return null;
   }
 
   construir(c, A) {
@@ -309,6 +345,9 @@ export class Casas {
     }
     if (frente < 0) { let bl = 0; for (let i = 0; i < n; i++) { const L = Math.hypot(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1]); if (!meds[i] && L > bl && L > 2.6) { bl = L; frente = i; } } }
     const H = alto + parapeto;
+    // se puede entrar: casas de la zona con un frente donde cabe la puerta
+    const abre = c.abierta && frente >= 0 && Math.hypot(pts[(frente + 1) % n][0] - pts[frente][0], pts[(frente + 1) % n][1] - pts[frente][1]) >= 1.9;
+    const int = abre ? { piso, alto: dosPisos ? 2.65 : alto, paint, seed, rect, pts, frente, lados: [], muros: [], estorbos: [], losa: dosPisos || tipoTecho === K.LOSA, puerta: null } : null;
     for (let i = 0; i < n; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 0.2) continue;
       const dx = (bx - ax) / L, dz = (bz - az) / L, nx = dz, nz = -dx; const N = [nx, 0, nz];
@@ -348,16 +387,35 @@ export class Casas {
         rect(u0, u1, vv, H, false);
         cur = u1;
         // jambas, alfeizar, marco y fondo
-        for (const h of col) this.hueco(A, h, P, N, [dx, 0, dz], paint, trim, seed * 7 + h.s * 3 + i, piso);
+        for (const h of col) this.hueco(A, h, P, N, [dx, 0, dz], paint, trim, seed * 7 + h.s * 3 + i, piso, !!int && h.v0 < 2);
       }
       rect(cur, L, 0, H, true);
+      if (int) {
+        const vanos = huecos.filter(h => h.v0 < 2).sort((a, b) => a.u0 - b.u0);
+        int.lados.push({ ax, az, dx, dz, nx, nz, L, vanos, medianera: meds[i] });
+        // tramos de muro que si estorban (todo menos las puertas); la linea va 7 cm hacia adentro
+        const seg = (u0, u1) => { if (u1 - u0 > 0.02) int.muros.push([ax + dx * u0 - nx * 0.07, az + dz * u0 - nz * 0.07, ax + dx * u1 - nx * 0.07, az + dz * u1 - nz * 0.07]); };
+        let u = 0;
+        for (const h of vanos) if (h.tipo === 'puerta') {
+          seg(u, h.u0); u = h.u1;
+          const um = (h.u0 + h.u1) / 2;
+          const p = { x: ax + dx * um, z: az + dz * um, nx, nz };
+          if (i === frente) int.puerta = p;
+          // gradas de afuera cuando el piso queda alto
+          const caida = piso - alturaEn(p.x + nx * 0.5, p.z + nz * 0.5);
+          const ng = Math.min(5, Math.ceil(caida / 0.19) - 1);
+          for (let g = 1; g <= ng; g++) caja(A, p.x + nx * (0.17 + 0.29 * g), p.z + nz * (0.17 + 0.29 * g), dx, dz, 1.35, 0.3, piso - caida - 0.1, piso - (caida * g) / (ng + 1), [0.36, 0.35, 0.32]);
+        }
+        seg(u, L);
+      }
     }
+    c.int = int;
     // techo
     if (tipoTecho === K.LOSA) this.losa(A, c, pts, piso + alto, techoCol, seed, hastial ? rect : rect);
     else this.dosAguas(A, rect, piso + alto, tipoTecho, techoCol, seed, paint, sPint, H, piso);
   }
 
-  hueco(A, h, P, N, D, paint, trim, sd, pisoY) {
+  hueco(A, h, P, N, D, paint, trim, sd, pisoY, abierto) {
     const dep = h.tipo === 'puerta' ? 0.11 : 0.13, w = h.u1 - h.u0, hh = h.v1 - h.v0;
     const Q = (u, v, d = 0) => P(u, pisoY + v, d);
     const jinf = [1, 0.5, hh, K.JAMBA];
@@ -375,7 +433,14 @@ export class Casas {
     const frac = 0.08 + 0.84 * rnd(sd, 10);
     const inf = [w, h.tipo === 'puerta' ? (Math.floor(rnd(sd, 5) * 3) + frac) / 3 : (Math.floor(rnd(sd, 9) * 4) + frac) / 4, hh, kind];
     const fondo = [Q(h.u0, h.v0, dep), Q(h.u1, h.v0, dep), Q(h.u1, h.v1, dep), Q(h.u0, h.v1, dep)];
-    A.quad(fondo[0], fondo[1], fondo[2], fondo[3], N, [0, 0], [w, 0], [w, hh], [0, hh], [1, 1, 1], inf);
+    if (abierto && h.tipo === 'puerta') {
+      // hoja de la puerta abierta hacia adentro, girada sobre su bisagra
+      const a = 1.75, c = Math.cos(a), s = Math.sin(a), hoja = (u, v) => P(h.u0 + u * c, pisoY + v, dep + u * s);
+      A.quad(hoja(0, h.v0), hoja(w - 0.03, h.v0), hoja(w - 0.03, h.v1 - 0.03), hoja(0, h.v1 - 0.03), [N[0] * c - D[0] * s, 0, N[2] * c - D[2] * s], [0, 0], [w, 0], [w, hh], [0, hh], [1, 1, 1], inf);
+    } else {
+      if (abierto) inf[0] = -w;                 // ventana calada: se ve entre los barrotes
+      A.quad(fondo[0], fondo[1], fondo[2], fondo[3], N, [0, 0], [w, 0], [w, hh], [0, hh], [1, 1, 1], inf);
+    }
     // marco al ras (4 tiras)
     const t = 0.075, e = 0.02, mi = [1, h.u0 / 10, hh, K.MARCO];
     const T = [trim[0], trim[1], trim[2]];

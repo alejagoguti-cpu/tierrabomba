@@ -1,0 +1,296 @@
+// Interiores de las casas a las que se puede entrar. Se arman al acercarse y se quitan al alejarse.
+// Muros, piso y cielo raso con materiales fotografiados; muebles escaneados de Poly Haven (CC0).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { PBR_GLSL, unifPBR } from './pbr.js';
+
+const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+const MUEBLES = ['plastic_monobloc_chair_01', 'painted_wooden_chair_01', 'painted_wooden_table', 'painted_wooden_sofa', 'Television_01', 'painted_wooden_cabinet', 'painted_wooden_shelves',
+  'vintage_day_bed', 'painted_wooden_nightstand', 'small_lpg_tank', 'ceiling_fan', 'plastic_crate_02', 'pot_enamel_01', 'hanging_picture_frame_01', 'wooden_bucket_02', 'plastic_broom', 'painted_wooden_stool'];
+const NVANOS = 12;
+
+// luz de adentro: el cielo solo entra por puertas y ventanas
+function conLuz(mat, uni, clave) {
+  const antes = mat.onBeforeCompile, dentroDe = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    antes.call(mat, sh, r);
+    sh.uniforms.uVanos = uni.uVanos; sh.uniforms.uTecho = uni.uTecho;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLuzP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvLuzP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLuzP; uniform vec4 uVanos[${NVANOS}]; uniform vec2 uTecho;`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      { float k = 0.16;
+        for (int i = 0; i < ${NVANOS}; i++) { vec3 d = vLuzP - uVanos[i].xyz; k += uVanos[i].w * 0.42 / (0.7 + dot(d, d)); }
+        k = min(k, 1.0);
+        float h = vLuzP.y - uTecho.x;                       // rincones: junto al piso y al cielo raso llega menos luz
+        k *= mix(0.62, 1.0, smoothstep(0.0, 0.5, h)) * mix(0.66, 1.0, smoothstep(0.0, 0.55, uTecho.y - h));
+        irradiance *= k; iblIrradiance *= k; radiance *= k * 0.6; }`);
+  };
+  mat.customProgramCacheKey = () => dentroDe + clave;
+  return mat;
+}
+
+// superficie con material fotografiado, proyectado en metros
+function superficie(tipo, uni) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => 'int-' + tipo;
+  m.onBeforeCompile = (sh) => {
+    unifPBR(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvm; varying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = uvm;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vU;\n${PBR_GLSL}
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float rug = 0.9; vec2 pert = vec2(0.0);
+      ${tipo === 'muro' ? `
+        vec3 tc = pC(0, vU * 0.55), tn = pN(0, vU * 0.55);
+        diffuseColor.rgb *= clamp(lumOf(tc) / uLumA[0], 0.55, 1.45);
+        float hum = smoothstep(0.75, 0.0, vU.y) * (0.35 + 0.65 * vn(vU * vec2(2.6, 5.0)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.18, 0.15, 0.10), hum * 0.55);
+        float desc = smoothstep(0.66, 0.80, vn(vU * 1.7 + 3.0) * 0.65 + vn(vU * 6.3) * 0.35);   // pintura caida
+        diffuseColor.rgb = mix(diffuseColor.rgb, pC(1, vU * 0.7) * 0.9, desc * smoothstep(1.3, 0.1, vU.y));
+        pert = tn.xy * 2.0 - 1.0; rug = clamp(tn.z * 1.1, 0.6, 1.0);` : ''}
+      ${tipo === 'piso' ? `
+        vec3 tc = pC(5, vU * 0.5), tn = pN(5, vU * 0.5);
+        float gris = lumOf(tc) / uLumA[5];
+        diffuseColor.rgb *= clamp(gris, 0.5, 1.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.12, 0.08), smoothstep(0.5, 0.85, vn(vU * 1.1) * 0.6 + vn(vU * 4.7) * 0.4) * 0.45);
+        float junta = 1.0 - smoothstep(0.0, 0.008, min(abs(fract(vU.x / 2.4) - 0.5) * 2.4, abs(fract(vU.y / 2.4) - 0.5) * 2.4));
+        diffuseColor.rgb *= 1.0 - 0.4 * junta;
+        pert = (tn.xy * 2.0 - 1.0) * 0.4; rug = clamp(tn.z * 0.8, 0.42, 0.8);` : ''}
+      ${tipo === 'zinc' ? `
+        vec3 tc = pC(3, vU * 0.9), tn = pN(3, vU * 0.9);
+        diffuseColor.rgb = vec3(0.30, 0.31, 0.32) * clamp(lumOf(tc) / uLumA[3], 0.5, 1.4);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.11, 0.05), smoothstep(0.55, 0.8, vn(vU * 1.3) * 0.7 + vn(vU * 7.0) * 0.3) * 0.75);
+        pert = tn.xy * 2.0 - 1.0; rug = 0.55;` : ''}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = rug;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 tx = dFdx(vU), ty = dFdy(vU);
+        vec3 T = normalize(px * ty.y - py * tx.y + 1e-6), B = normalize(py * tx.x - px * ty.x + 1e-6);
+        normal = normalize(normal + (T * pert.x + B * pert.y) * 0.6); }`);
+  };
+  return conLuz(m, uni, 'luz');
+}
+
+class Malla {
+  constructor() { this.P = []; this.N = []; this.U = []; this.C = []; }
+  quad(p, n, u, c) { for (const i of [0, 1, 2, 0, 2, 3]) { this.P.push(...p[i]); this.N.push(...n); this.U.push(...u[i]); this.C.push(...c); } }
+  tri(p, n, u, c) { for (let i = 0; i < 3; i++) { this.P.push(...p[i]); this.N.push(...n); this.U.push(...u[i]); this.C.push(...c); } }
+  malla(mat) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
+    g.setAttribute('uvm', new THREE.Float32BufferAttribute(this.U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3));
+    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
+  }
+}
+
+const dentro = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+const aSegmento = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+
+export class Interiores {
+  constructor(escena, casas) {
+    this.escena = escena; this.casas = casas; this.vivas = new Map(); this.muebles = new Map(); this.t = 0;
+    const L = new GLTFLoader();
+    this.listo = Promise.all(MUEBLES.map(async (n) => {
+      const g = (await L.loadAsync(`g/int/${n}/m.gltf`)).scene; g.updateMatrixWorld(true);
+      const caja = new THREE.Box3().setFromObject(g), partes = [];
+      g.traverse(o => { if (o.isMesh) partes.push(o); });
+      this.muebles.set(n, { caja, partes });
+    })).catch(e => console.error('muebles', e));
+  }
+
+  // altura del piso si el punto queda dentro de una casa o en sus gradas
+  suelo(x, z) { const c = this.casas.casaEn(x, z); return c ? c.int.piso : null; }
+
+  actualizar(x, z, dt) {
+    this.t -= dt; if (this.t > 0) return; this.t = 0.25;
+    const cerca = [];
+    for (const c of this.casas.lista) {
+      if (!c.int) continue;
+      const d = Math.hypot((c.bb[0] + c.bb[1]) / 2 - x, (c.bb[2] + c.bb[3]) / 2 - z);
+      if (d < 26) cerca.push([d, c]); else if (d > 40 && this.vivas.has(c)) this.quitar(c);
+    }
+    cerca.sort((a, b) => a[0] - b[0]);
+    let nuevas = 0;
+    for (const [, c] of cerca.slice(0, 14)) if (!this.vivas.has(c) && this.muebles.size === MUEBLES.length) { this.armar(c); if (++nuevas > 2) break; }
+  }
+  quitar(c) {
+    const g = this.vivas.get(c); this.escena.remove(g);
+    g.userData.geos.forEach(o => o.dispose()); g.userData.mats.forEach(o => o.dispose());
+    this.vivas.delete(c); c.int.estorbos.length = 0; c.int.muros.length = c.int.base;
+  }
+
+  armar(c) {
+    const I = c.int, s = I.seed, y0 = I.piso, alto = I.alto, paint = I.paint;
+    I.base ??= I.muros.length;
+    const uni = { uVanos: { value: [...Array(NVANOS)].map(() => new THREE.Vector4(0, -999, 0, 0)) }, uTecho: { value: new THREE.Vector2(y0, alto) } };
+    const g = new THREE.Group(); g.userData = { geos: [], mats: [] };
+    const muro = new Malla(), piso = new Malla(), cielo = new Malla(), madera = [];
+    // colores de adentro: cal o la misma pintura, mas clara
+    const claro = azar(s, 1) < 0.45 ? [0.72, 0.70, 0.62] : paint.map(v => v * 0.6 + 0.22);
+    const zocalo = paint.map(v => v * 0.55);
+    let nv = 0;
+    const centro = I.pts.reduce((a, p) => [a[0] + p[0] / I.pts.length, a[1] + p[1] / I.pts.length], [0, 0]);
+    // muros por dentro, con los mismos vanos de la fachada
+    for (const l of I.lados) {
+      const { ax, az, dx, dz, nx, nz, L } = l, d = 0.13, n = [-nx, 0, -nz];
+      const P = (u, v) => [ax + dx * u - nx * d, y0 + v, az + dz * u - nz * d];
+      const rect = (u0, u1, v0, v1) => {
+        if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return;
+        const tramo = (a, b, col) => { if (b - a > 0.01) muro.quad([P(u0, a), P(u1, a), P(u1, b), P(u0, b)], n, [[u0, a], [u1, a], [u1, b], [u0, b]], col); };
+        tramo(v0, Math.min(v1, 0.95), zocalo); tramo(Math.max(v0, 0.95), v1, claro);
+      };
+      let u = 0;
+      for (const h of l.vanos) {
+        rect(u, h.u0, 0, alto); rect(h.u0, h.u1, 0, h.v0 > 0.1 ? h.v0 : 0); rect(h.u0, h.u1, h.v1, alto); u = h.u1;
+        if (nv < NVANOS) { const um = (h.u0 + h.u1) / 2, p = P(um, (h.v0 + h.v1) / 2); uni.uVanos.value[nv++].set(p[0], p[1], p[2], (h.u1 - h.u0) * (h.v1 - h.v0) * (h.tipo === 'puerta' ? 1.25 : 0.85)); }
+      }
+      rect(u, L, 0, alto);
+    }
+    // piso y cielo raso
+    const contorno = I.pts.map(([x, z]) => new THREE.Vector2(x, z));
+    const tri = THREE.ShapeUtils.triangulateShape(contorno, []);
+    const colPiso = [[0.30, 0.29, 0.27], [0.34, 0.20, 0.14], [0.22, 0.30, 0.27]][Math.floor(azar(s, 2) * 3)];
+    for (const t of tri) {
+      const p = t.map(i => I.pts[i]);
+      piso.tri(p.map(([x, z]) => [x, y0, z]), [0, 1, 0], p, colPiso);
+      if (I.losa) cielo.tri(p.map(([x, z]) => [x, y0 + alto - 0.04, z]), [0, -1, 0], p, [1, 1, 1]);
+    }
+    const R = I.rect, ex = R.ex, ez = R.ez;
+    const P2 = (u, v) => [R.cx + ex[0] * u + ez[0] * v, R.cz + ex[1] * u + ez[1] * v];
+    // techo de lamina a dos aguas visto desde abajo y sus correas de madera
+    if (!I.losa) {
+      const pend = 0.22, cum = y0 + alto + R.hv * pend - 0.05;
+      for (const l of [-1, 1]) {
+        const a = P2(-R.hu, 0), b = P2(R.hu, 0), cc = P2(R.hu, l * R.hv), dd = P2(-R.hu, l * R.hv), e = y0 + alto - 0.02;
+        cielo.quad([[a[0], cum, a[1]], [b[0], cum, b[1]], [cc[0], e, cc[1]], [dd[0], e, dd[1]]], [0, -1, 0], [[0, 0], [2 * R.hu, 0], [2 * R.hu, R.hv], [0, R.hv]], [1, 1, 1]);
+        for (const f of [0.02, 0.5, 0.96]) madera.push({ p: P2(0, l * R.hv * f), y: cum - (cum - e) * f - 0.06, largo: 2 * R.hu - 0.1, dir: ex });
+      }
+      for (let u = -R.hu + 0.7; u < R.hu - 0.4; u += 1.5) madera.push({ p: P2(u, 0), y: y0 + alto - 0.07, largo: 2 * R.hv - 0.2, dir: ez });
+    }
+    // pared que separa la alcoba, con su vano y cortina
+    let tabique = null;
+    const puerta = I.puerta || { x: centro[0], z: centro[1] };
+    if (R.hu > 2.7) {
+      const lado = ((puerta.x - R.cx) * ex[0] + (puerta.z - R.cz) * ex[1]) > 0 ? -1 : 1;
+      const u = lado * R.hu * 0.28;
+      let v0 = null, v1 = null;
+      for (let v = -R.hv; v <= R.hv; v += 0.08) { const [x, z] = P2(u, v); if (dentro(I.pts, x, z)) { v0 ??= v; v1 = v; } }
+      if (v0 !== null && v1 - v0 > 2.2 && (!I.puerta || Math.hypot(P2(u, 0)[0] - puerta.x, P2(u, 0)[1] - puerta.z) > 1.2)) {
+        const vp = v0 + 0.35 + azar(s, 3) * Math.max(0, v1 - v0 - 1.7), va = vp + 0.95;
+        tabique = { u, lado, v0, v1, vp, va };
+        for (const cara of [-0.05, 0.05]) {
+          const n = [ex[0] * Math.sign(cara), 0, ex[1] * Math.sign(cara)];
+          for (const [a, b, h0, h1] of [[v0, vp, 0, alto], [va, v1, 0, alto], [vp, va, 2.05, alto]]) {
+            if (b - a < 0.02) continue;
+            const q = P2(u + cara, a), r = P2(u + cara, b);
+            for (const [y, z, col] of [[h0, Math.min(h1, 0.95), zocalo], [Math.max(h0, 0.95), h1, claro]]) if (z - y > 0.01)
+              muro.quad([[q[0], y0 + y, q[1]], [r[0], y0 + y, r[1]], [r[0], y0 + z, r[1]], [q[0], y0 + z, q[1]]], n, [[a, y], [b, y], [b, z], [a, z]], col);
+          }
+        }
+        for (const [a, b] of [[v0, vp], [va, v1]]) if (b - a > 0.05) { const q = P2(u, a), r = P2(u, b); I.muros.push([q[0], q[1], r[0], r[1]]); }
+      }
+    }
+    // cortina de tela en el vano de la alcoba, recogida a un lado
+    if (tabique) {
+      const { u, vp, va } = tabique, geo = new THREE.PlaneGeometry(va - vp - 0.45, 1.98, 18, 8), p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, 0.045 * Math.sin(p.getX(i) * 26) * (0.6 + 0.4 * (1 - p.getY(i))));
+      geo.computeVertexNormals();
+      const mat = conLuz(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(azar(s, 4), 0.35, 0.28), roughness: 0.95, side: THREE.DoubleSide }), uni, 'tela');
+      const m = new THREE.Mesh(geo, mat), q = P2(u, vp + (va - vp - 0.45) / 2);
+      m.position.set(q[0], y0 + 1.04, q[1]); m.rotation.y = Math.atan2(-ez[1], ez[0]); m.castShadow = true;
+      g.add(m); g.userData.geos.push(geo); g.userData.mats.push(mat);
+    }
+    for (const [mm, tipo] of [[muro, 'muro'], [piso, 'piso'], [cielo, I.losa ? 'muro' : 'zinc']]) {
+      const mat = superficie(tipo, uni), m = mm.malla(mat); g.add(m); g.userData.geos.push(m.geometry); g.userData.mats.push(mat);
+    }
+    const matMadera = conLuz(new THREE.MeshStandardMaterial({ color: '#4a3220', roughness: 0.85 }), uni, 'madera'); g.userData.mats.push(matMadera);
+    for (const v of madera) {
+      const geo = new THREE.BoxGeometry(v.largo, 0.09, 0.06), m = new THREE.Mesh(geo, matMadera);
+      m.position.set(v.p[0], v.y, v.p[1]); m.rotation.y = Math.atan2(-v.dir[1], v.dir[0]); m.receiveShadow = true; g.add(m); g.userData.geos.push(geo);
+    }
+    this.amoblar(c, g, uni, tabique);
+    this.escena.add(g); g.updateMatrixWorld(true); this.vivas.set(c, g);
+  }
+
+  amoblar(c, grupo, uni, tab) {
+    const I = c.int, s = I.seed, y0 = I.piso, mats = new Map(), puestos = [];
+    const material = (orig) => {
+      let m = mats.get(orig);
+      if (!m) { m = conLuz(orig.clone(), uni, 'mueble'); mats.set(orig, m); grupo.userData.mats.push(m); }
+      return m;
+    };
+    const poner = (nombre, x, z, giro, y = y0, esc = 1) => {
+      const d = this.muebles.get(nombre), o = new THREE.Group();
+      for (const p of d.partes) { const m = new THREE.Mesh(p.geometry, material(p.material)); m.matrix.copy(p.matrixWorld); m.matrix.decompose(m.position, m.quaternion, m.scale); m.castShadow = m.receiveShadow = true; o.add(m); }
+      o.position.set(x, y - d.caja.min.y * esc, z); o.rotation.y = giro; o.scale.setScalar(esc); grupo.add(o);
+    };
+    const talla = (n) => { const b = this.muebles.get(n).caja; return [b.max.x - b.min.x, b.max.z - b.min.z, b.max.y - b.min.y]; };
+    // cabe sin salirse, sin montarse en otro y sin tapar puertas
+    const libre = (x, z, r) => {
+      if (!dentro(I.pts, x, z)) return false;
+      for (const l of I.lados) {
+        if (aSegmento(x, z, l.ax, l.az, l.ax + l.dx * l.L, l.az + l.dz * l.L) < r + 0.14) return false;
+        for (const h of l.vanos) if (h.tipo === 'puerta') { const um = (h.u0 + h.u1) / 2; if (Math.hypot(x - l.ax - l.dx * um + l.nx * 0.6, z - l.az - l.dz * um + l.nz * 0.6) < r + 0.75) return false; }
+      }
+      if (tab) { const R = I.rect, p = (v) => [R.cx + R.ex[0] * tab.u + R.ez[0] * v, R.cz + R.ex[1] * tab.u + R.ez[1] * v];
+        if (aSegmento(x, z, ...p(tab.v0), ...p(tab.v1)) < r + 0.07) return false;
+        const m = p((tab.vp + tab.va) / 2); if (Math.hypot(x - m[0], z - m[1]) < r + 0.7) return false; }
+      return puestos.every(q => Math.hypot(x - q[0], z - q[1]) > r + q[2]);
+    };
+    // busca un puesto contra un muro; devuelve posicion y giro mirando hacia adentro
+    const R = I.rect;
+    const contraMuro = (nombre, zona, k, ventana = true) => {
+      const [w, f] = talla(nombre), ancho = Math.max(w, f), hondo = Math.min(w, f), girado = f > w;
+      const opciones = [];
+      for (const l of I.lados) for (let u = ancho / 2 + 0.2; u < l.L - ancho / 2 - 0.1; u += 0.22) {
+        const prof = 0.15 + hondo / 2, x = l.ax + l.dx * u - l.nx * prof, z = l.az + l.dz * u - l.nz * prof;
+        if (!ventana && l.vanos.some(h => u + ancho / 2 > h.u0 && u - ancho / 2 < h.u1)) continue;
+        if (l.vanos.some(h => h.tipo === 'puerta' && u + ancho / 2 > h.u0 - 0.15 && u - ancho / 2 < h.u1 + 0.15)) continue;
+        if (tab && zona !== 0 && Math.sign((x - R.cx) * R.ex[0] + (z - R.cz) * R.ex[1] - tab.u) !== Math.sign(zona * tab.lado)) continue;
+        const r = [-0.5, 0, 0.5].map(t => [x + l.dx * t * (ancho - hondo), z + l.dz * t * (ancho - hondo), hondo / 2]);
+        if (r.every(q => libre(q[0], q[1], q[2] * 0.82))) opciones.push({ x, z, l, r, giro: Math.atan2(-l.nx, -l.nz) + (girado ? Math.PI / 2 : 0) });
+      }
+      if (!opciones.length) return null;
+      const o = opciones[Math.floor(azar(s, k) * opciones.length)];
+      puestos.push(...o.r); I.estorbos.push(...o.r);
+      return o;
+    };
+    const mueble = (nombre, zona, k, ventana) => { const o = contraMuro(nombre, zona, k, ventana); if (o) poner(nombre, o.x, o.z, o.giro); return o; };
+
+    // alcoba
+    mueble('vintage_day_bed', 1, 11);
+    mueble('painted_wooden_cabinet', 1, 12, false);
+    mueble('painted_wooden_nightstand', 1, 13);
+    // sala
+    const tv = contraMuro('painted_wooden_nightstand', -1, 14, false);
+    if (tv) { poner('painted_wooden_nightstand', tv.x, tv.z, tv.giro); poner('Television_01', tv.x, tv.z, tv.giro, y0 + talla('painted_wooden_nightstand')[2]); }
+    mueble('painted_wooden_sofa', -1, 15);
+    // cocina
+    const est = mueble('painted_wooden_shelves', -1, 16, false);
+    if (est) { const [w, , h] = talla('painted_wooden_shelves'); poner('pot_enamel_01', est.x + est.l.dx * w * 0.2, est.z + est.l.dz * w * 0.2, azar(s, 17) * 6, y0 + h * 0.66); }
+    mueble('small_lpg_tank', -1, 18);
+    mueble('wooden_bucket_02', 0, 19);
+    mueble('plastic_crate_02', 0, 20);
+    mueble('plastic_broom', 0, 21);
+    // mesa con sillas plasticas
+    for (let i = 0; i < 40; i++) {
+      const x = c.bb[0] + azar(s, 30 + i) * (c.bb[1] - c.bb[0]), z = c.bb[2] + azar(s, 80 + i) * (c.bb[3] - c.bb[2]);
+      const zona = tab ? Math.sign((x - R.cx) * R.ex[0] + (z - R.cz) * R.ex[1] - tab.u) * tab.lado : -1;
+      if (zona > 0 || !libre(x, z, 0.62)) continue;
+      const giro = azar(s, 31) * Math.PI;
+      poner('painted_wooden_table', x, z, giro); puestos.push([x, z, 0.62]); I.estorbos.push([x, z, 0.42]);
+      const n = 2 + Math.floor(azar(s, 32) * 3);
+      for (let j = 0; j < n; j++) {
+        const a = giro + j * (Math.PI * 2 / n) + 0.3 * (azar(s, 33 + j) - 0.5), sx = x + Math.sin(a) * 0.68, sz = z + Math.cos(a) * 0.68;
+        if (dentro(I.pts, sx, sz) && I.lados.every(l => aSegmento(sx, sz, l.ax, l.az, l.ax + l.dx * l.L, l.az + l.dz * l.L) > 0.34)) poner(j % 3 === 2 ? 'painted_wooden_chair_01' : 'plastic_monobloc_chair_01', sx, sz, a + Math.PI);
+      }
+      break;
+    }
+    // ventilador de techo y un cuadro
+    const cx = I.pts.reduce((a, p) => a + p[0], 0) / I.pts.length, cz = I.pts.reduce((a, p) => a + p[1], 0) / I.pts.length;
+    if (dentro(I.pts, cx, cz)) { const h = talla('ceiling_fan')[2], libreY = y0 + I.alto - h - (I.losa ? 0.05 : 0.0); if (libreY > y0 + 2.0) poner('ceiling_fan', cx, cz, azar(s, 40) * 6, libreY); }
+    const l = I.lados.find(q => q.L > 2 && !q.vanos.length);
+    if (l) { const u = l.L * (0.3 + 0.4 * azar(s, 41)); poner('hanging_picture_frame_01', l.ax + l.dx * u - l.nx * 0.15, l.az + l.dz * u - l.nz * 0.15, Math.atan2(-l.nx, -l.nz), y0 + 1.35); }
+  }
+}

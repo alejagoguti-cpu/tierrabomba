@@ -135,7 +135,7 @@ export class Arboles {
       const dx = Math.max(Math.abs(cam.position.x - p.cx) - this.S / 2, 0), dz = Math.max(Math.abs(cam.position.z - p.cz) - this.S / 2, 0);
       p.me.visible = Math.hypot(dx, dz) < (alt < 400 ? 3200 : alt < 1500 ? 2200 : 900) && alt < 3200;
     }
-    this.t += dt; if (this.t < 0.35 || !this.modelos || !this.modelos.length) return; this.t = 0;
+    this.t += dt; if (this.t < 0.35 || !this.modelos || !this.modelos.length || !this.palmas) return; this.t = 0;
     if (alt > 160) { this.modelos.forEach(m => m.insts.forEach(i => i.count = 0)); (this.palmas || []).forEach(m => m.insts.forEach(i => i.count = 0)); this.ultimo.set(1e9, 0, 0); return; }
     if (this.ultimo.distanceTo(cam.position) < 5) return; this.ultimo.copy(cam.position);
     // juntar arboles de isla/seco a menos de 70 m
