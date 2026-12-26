@@ -6,7 +6,6 @@ export const SITIOS = [
   { tipo: 'colegio', nombre: 'INSTITUCIÓN ETNOEDUCATIVA DE TIERRA BOMBA', corto: 'Colegio de Tierra Bomba', ll: [-75.54912, 10.36418] },
   { tipo: 'colegio', nombre: 'INSTITUCIÓN EDUCATIVA ASISCLO DE ÁVILA TORRES', corto: 'Colegio Asisclo (Bocachica)', ll: [-75.5796, 10.32497] },
   { tipo: 'colegio', nombre: 'GIMNASIO CRISTIANO DE BOCACHICA', corto: 'Gimnasio Cristiano (Bocachica)', ll: [-75.58198, 10.32393] },
-  { tipo: 'colegio', nombre: 'INSTITUCIÓN EDUCATIVA SAN JOSÉ DE CAÑO DEL ORO', corto: 'Colegio de Caño del Oro', ll: [-75.54434, 10.34222], xz: [2458, -488], color: [0.80, 0.48, 0.03] },
   { tipo: 'colegio', nombre: 'FUNDACIÓN AMIGOS DEL MAR', corto: 'Fundación Amigos del Mar', ll: [-75.57528, 10.37778] },
   { tipo: 'cancha', corto: 'Cancha de Tierrabomba', ll: [-75.55451, 10.36516] },
   { tipo: 'cancha', corto: 'Placa de Caño del Oro', ll: [-75.54567, 10.34252], xz: [2303, -516], placa: true },

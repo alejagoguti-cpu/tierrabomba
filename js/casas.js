@@ -137,6 +137,12 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
     vec3 tc = pC(l, tp), tn = pN(l, tp);
     col = l == 16 ? vec3(lumOf(tc)) * vec3(0.92, 0.90, 0.86) * 0.95 : tc * (l == 15 ? 2.0 : 0.85);
     float tanda = h21(vec2(seed, 9.0)); col *= 0.45 + 0.6 * tanda + step(0.9, tanda) * 0.8;
+    // color visto en la foto aérea para ese techo
+    float t9 = floor(vInfo.z + 0.5);
+    if (t9 > 1.5) {
+      vec3 v9 = t9 < 2.5 ? vec3(0.235, 0.195, 0.155) : t9 < 3.5 ? vec3(0.42, 0.39, 0.32) : t9 < 4.5 ? vec3(0.78, 0.76, 0.70) : t9 < 5.5 ? vec3(0.45, 0.11, 0.07) : t9 < 6.5 ? vec3(0.045, 0.10, 0.28) : t9 < 7.5 ? vec3(0.24, 0.32, 0.13) : vec3(0.17, 0.11, 0.33);
+      col = v9 * clamp(lumOf(tc) / uLumA[l], 0.55, 1.6) * (0.82 + 0.36 * tanda);
+    }
     float manchas = 1.0 - smoothstep(0.4, 1.0, lumOf(pC(12, uv * 0.35 + seed * 8.0)) / uLumA[12]);
     col = mix(col, col * vec3(0.45, 0.44, 0.40), manchas * 0.75);
     col *= mix(0.55, 1.0, smoothstep(0.0, 0.12, uv.y));
@@ -229,7 +235,7 @@ export class Casas {
       for (let k = 0; k < d.p.length; k += 2) pts.push([d.p[k] / 10, d.p[k + 1] / 10]);
       if (area(pts) < 0) pts.reverse();
       if (Math.abs(area(pts)) < 6) continue;
-      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: null, int: null, sobre: [], tipo: d.tipo || null, f: d.f || null, color: d.color || null });
+      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: null, int: null, sobre: [], tipo: d.tipo || null, f: d.f || null, color: d.color || null, tec: d.tec || null, pisos: d.pisos || 0 });
     }
     // indice espacial de huellas y de vias
     this.celda = 40; this.idx = new Map(); this.vp = new Map();
@@ -354,6 +360,7 @@ export class Casas {
 
   construir(c, A) {
     const at = c.at;
+    A.tono = 1;
     A.roofUV = at ? (x, z) => [(at[0] + Math.min(0.98, Math.max(0.02, (x - at[4]) / at[6])) * at[2]) / 4096, (at[1] + Math.min(0.98, Math.max(0.02, (z - at[5]) / at[7])) * at[3]) / 4096] : null;
     const desde = A.pos.length, sd = c.i + 1;
     this.construir0(c, A); A.roofUV = null;
@@ -364,7 +371,7 @@ export class Casas {
     const pts = c.pts, n = pts.length, seed = c.i + 1;
     const gy = pts.map(([x, z]) => alturaEn(x, z));
     const piso = Math.max(Math.max(...gy), 0.3) + 0.22;                 // nivel del piso terminado
-    const dosPisos = !c.tipo && c.ar > 58 && rnd(seed, 2) < 0.4;
+    const dosPisos = !c.tipo && c.tec !== 'x' && (c.tec ? c.pisos === 2 || (c.ar > 70 && rnd(seed, 2) < 0.16) : c.ar > 58 && rnd(seed, 2) < 0.4);
     const alto = c.tipo === 'iglesia' ? 4.6 : c.tipo === 'aula' ? 3.2 : (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
     // pintura
     const pt = pintura(seed); const sPint = rnd(seed, 4);
@@ -375,7 +382,7 @@ export class Casas {
     // tipo de techo segun el color visto desde el aire
     const [r, g, b] = c.col; const lum = (r + g + b) / 3, rojo = r > g * 1.18 && r > b * 1.35 && lum > 70;
     const rect = orientada(pts); const llen = 4 * rect.hu * rect.hv; const llenado = c.ar / Math.max(llen, 1);
-    const hastial = llenado > 0.8 && c.ar < 240 && rect.hv > 1.6;
+    const hastial = c.tec ? rect.hv > 1.1 : llenado > 0.8 && c.ar < 240 && rect.hv > 1.6;
     const tipoTecho = hastial ? K.ZINC : K.LOSA;      // todo es lamina de zinc: a dos aguas o casi plana
     const parapeto = 0;
     const techoCol = (() => { const f = (v) => srgb2lin(Math.min(1, Math.max(0.03, v / 255 * 1.12))); return tipoTecho === K.LOSA ? [f(r * 0.9 + 25), f(g * 0.9 + 25), f(b * 0.9 + 25)] : [f(r), f(g), f(b)]; })();
@@ -495,7 +502,9 @@ export class Casas {
       caja(A, x, z, l.dx, l.dz, 0.14, 0.12, y + 3.6, y + 5.0, [0.08, 0.05, 0.03]); caja(A, x, z, l.dx, l.dz, 0.7, 0.12, y + 4.35, y + 4.53, [0.08, 0.05, 0.03]);
     }
     // techo
-    if (tipoTecho === K.LOSA) this.losa(A, c, pts, piso + alto, seed, rect);
+    A.tono = { g: 2, z: 3, w: 4, r: 5, a: 6, v: 7, m: 8 }[c.tec] || 1;
+    if (c.tec === 'x') { /* quedó sin techo */ }
+    else if (tipoTecho === K.LOSA) this.losa(A, c, pts, piso + alto, seed, rect);
     else this.dosAguas(A, c, rect, piso + alto, seed, paint, sPint, H);
   }
 
@@ -578,7 +587,7 @@ export class Casas {
 
   // una lamina acanalada: esquinas en el plano (ancho x largo); ondas reales en las casas de cerca
   lamina(A, q, n, w, l, seed, ondas) {
-    const inf = [ondas ? 0 : 1, rnd(seed, 1), 1, K.ZINC], col = [1, 1, 1];
+    const inf = [ondas ? 0 : 1, rnd(seed, 1), A.tono || 1, K.ZINC], col = [1, 1, 1];
     const ux = q[1][0] - q[0][0], uy = q[1][1] - q[0][1], uz = q[1][2] - q[0][2], lu = Math.hypot(ux, uy, uz) || 1, T = [ux / lu, uy / lu, uz / lu];
     const N = ondas ? Math.max(6, Math.round(w / 0.15) * 4) : 1;
     const punto = (a, b) => { const k = a / N, p = [0, 1, 2].map(i => (q[0][i] * (1 - k) + q[1][i] * k) * (1 - b) + (q[3][i] * (1 - k) + q[2][i] * k) * b);
@@ -617,10 +626,11 @@ export class Casas {
       const nx = ez[0] * s * slope, nz = ez[1] * s * slope, nl = Math.hypot(nx, 1, nz), n = [nx / nl, 1 / nl, nz / nl];
       const plano = (u, t) => pt(u, s * HV * t, ridge + (ye - ridge) * t);
       // tapa continua por debajo, para que no queden rendijas
-      A.quad(plano(-HU + 0.08, 0), plano(HU - 0.08, 0), plano(HU - 0.08, 0.95), plano(-HU + 0.08, 0.95), n.map(v => -v), [0, 0], [1, 0], [1, 1], [0, 1], oscuro, [1, rnd(seed, 44), 1, K.CUMBRERA]);
+      const bajo = (u, t) => { const q = plano(u, t); return [q[0], q[1] - 0.09, q[2]]; };
+      A.quad(bajo(-HU + 0.08, 0), bajo(HU - 0.08, 0), bajo(HU - 0.08, 0.95), bajo(-HU + 0.08, 0.95), n.map(v => -v), [0, 0], [1, 0], [1, 1], [0, 1], oscuro, [1, rnd(seed, 44), 1, K.CUMBRERA]);
       this.cubrir(A, plano, -HU, HU, largo, n, seed * 2 + (s > 0 ? 1 : 0), !!A.detalle);
       // lo que les ponen encima para que el viento no las levante
-      for (let i = 0; i < 4; i++) if (rnd(seed * 3 + i, s + 5) < 0.45) { const u = (rnd(seed, 60 + i + s) - 0.5) * 2 * hu, t = 0.2 + rnd(seed, 70 + i + s) * 0.7, p = plano(u, t); c.sobre.push([p[0], p[1] + 0.07, p[2], rnd(seed, 80 + i + s)]); }
+      for (let i = 0; i < 4; i++) if (rnd(seed * 3 + i, s + 5) < (c.tec ? 0.12 : 0.45)) { const u = (rnd(seed, 60 + i + s) - 0.5) * 2 * hu, t = 0.2 + rnd(seed, 70 + i + s) * 0.7, p = plano(u, t); c.sobre.push([p[0], p[1] + 0.07, p[2], rnd(seed, 80 + i + s)]); }
     }
     // caballete oxidado
     for (const s of [-1, 1]) this.lamina(A, [pt(-HU, 0, ridge + 0.13), pt(HU, 0, ridge + 0.13), pt(HU, s * 0.2, ridge + 0.07), pt(-HU, s * 0.2, ridge + 0.07)], [ez[0] * s * 0.28, 0.96, ez[1] * s * 0.28], 2 * HU, 0.2, seed * 5 + s, false);

@@ -9,7 +9,7 @@ import { copa, crearArbol, materialHojas } from './arbol.js';
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
 
-const IG = { x: 2347, z: -552, fx: -0.77, fz: 0.64 }, GOT = { x: 2486, z: -538, fx: 1, fz: 0.1 }, CASONA = { x: 2404, z: -488, a: -0.12 };
+const IG = { x: 2347, z: -552, fx: -0.77, fz: 0.64 }, GOT = { x: 2503, z: -527, fx: 1, fz: 0.1 }, CASONA = { x: 2400, z: -485, a: -0.45 };
 export const ocupaCano = (x, z) => Math.hypot(x - IG.x, z - IG.z) < 13 || Math.hypot(x - (IG.x + IG.fx * 17), z - (IG.z + IG.fz * 17)) < 13 || Math.hypot(x - (IG.x + IG.fx * 29), z - (IG.z + IG.fz * 29)) < 7 || Math.hypot(x - GOT.x, z - GOT.z) < 11 || Math.hypot(x - CASONA.x, z - CASONA.z) < 13;
 
 // material fotografiado teñido, proyectado en metros

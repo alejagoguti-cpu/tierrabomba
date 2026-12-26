@@ -96,8 +96,13 @@ async function iniciar() {
   const agua = new Agua(escena);
   dice('Levantando las casas…');
   const [casasD, viasD] = await Promise.all([fetch('datos/casas.json').then(r => r.json()), fetch('datos/vias.json').then(r => r.json())]);
+  // donde los techos ya se calcaron uno por uno sobre la foto, mandan esos y no las huellas automáticas
+  const calc = await (await fetch('datos/calcado.json')).json(), hechas = new Set(calc.celdas.map(([r, c]) => c + ',' + r));
+  const enCalco = (d) => { let x = 0, z = 0; for (let k = 0; k < d.p.length; k += 2) { x += d.p[k]; z += d.p[k + 1]; } const n = d.p.length / 2; return hechas.has(Math.floor((x / n / 10 - 2020) / 90) + ',' + Math.floor((z / n / 10 + 960) / 70)); };
+  const calcadas = calc.casas.map(d => ({ p: d.p, c: [150, 140, 125], s: 1, a: d.a, tec: d.t, pisos: d.n, ...('vm'.includes(d.t) ? { tipo: 'aula', color: [0.80, 0.50, 0.08] } : {}) }));
+  const todas = casasD.filter(d => !enCalco(d)).concat(calcadas);
   const fuertes = await cargarFuertes(escena);
-  const casas = new Casas(escena, preparar(casasD, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)), viasD);
+  const casas = new Casas(escena, preparar(todas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)), viasD);
   const verSitios = construir(escena, casas);
   const cano = new Cano(escena); casas.bardas.push(...cano.muros);
   casas.bardas.push(...fuertes.muros); fuertes.muros = { push: (m) => casas.bardas.push(m) };
