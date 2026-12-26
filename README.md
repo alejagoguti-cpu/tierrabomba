@@ -62,3 +62,4 @@ Probar en local: `python3 -m http.server 8000` desde esta carpeta.
 - Hojas de los árboles: fotografías de ambientCG (LeafSet005, 014 y 024, CC0).
 - Techos calcados casa por casa sobre World Imagery (Esri), solo como referencia de posición, tamaño y color; no se publica la imagen.
 - Corteza: Poly Haven bark_brown_02 (CC0).
+- Silueta de Cartagena: huellas aproximadas y alturas estimadas.

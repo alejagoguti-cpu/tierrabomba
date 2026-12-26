@@ -13,7 +13,7 @@ export class Terreno {
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const m = G.meta;
     this.S = m.pieza * m.mpp;                    // lado de una pieza (m)
-    const N = MOVIL ? 128 : 256, step = m.pieza / N;
+    const N = MOVIL ? 128 : 256, step = m.pieza / N; G.mallaN = N;
     // topologia comun
     const idx = new Uint32Array(N * N * 6); let k = 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -36,12 +36,12 @@ export class Terreno {
       unifPBR(sh);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-varying vec2 vWXZ; varying float vDst; varying float vAlt;`)
+varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;`)
         .replace('#include <project_vertex>', `#include <project_vertex>
-vWXZ = position.xz; vAlt = position.y; vDst = length(mvPosition.xyz);`);
+vWXZ = position.xz; vAlt = position.y; vNy = normal.y; vDst = length(mvPosition.xyz);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec2 vWXZ; varying float vDst; varying float vAlt;
+varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;
 ${PBR_GLSL}
 float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -50,6 +50,8 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
           // la foto aérea no se ve: solo dice, muy borrosa, dónde hay monte y dónde tierra
           vec3 cl = texture2D(map, vMapUv, 3.5).rgb;
           float verde = max(smoothstep(0.78, 0.98, cl.g / (cl.r + 0.002)) * (1.0 - smoothstep(0.20, 0.36, lumOf(cl))), 1.0 - smoothstep(0.085, 0.16, lumOf(cl)));   // la tierra es rojiza y clara; el monte no
+          // en la punta del corregimiento la orilla es arena y piedra, no pasto
+          if (vWXZ.x > -1350.0 && vWXZ.x < -550.0 && vWXZ.y > -4900.0 && vWXZ.y < -3950.0) verde *= smoothstep(0.7, 1.8, vAlt);
           float cerca = 1.0 - smoothstep(30.0, 260.0, vDst);
           float m1 = vnT(vWXZ * 0.14) * 0.7 + vnT(vWXZ * 0.8) * 0.3, m3 = vnT(vWXZ * 0.19 + 5.0) * 0.65 + vnT(vWXZ * 1.1) * 0.35;
           float grande = vnT(vWXZ * 0.018) * 0.55 + vnT(vWXZ * 0.0047 + 3.0) * 0.45;   // manchones que se ven desde el aire
@@ -76,6 +78,21 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
           nmT = (nb.xy * 2.0 - 1.0) * 1.25 * cerca; kRt = mix(0.95, nb.z, cerca);
 
           float kc = cerca * (1.0 - verde);
+          // pared de los barrancos: caliza clara en capas, con matorral colgando
+          float punta = step(-1450.0, vWXZ.x) * step(vWXZ.x, -450.0) * step(-4900.0, vWXZ.y) * step(vWXZ.y, -3900.0);
+          float roca = punta * (1.0 - smoothstep(0.80, 0.93, vNy)) * smoothstep(0.4, 1.5, vAlt);
+          if (roca > 0.01) {
+            vec2 pr = vec2(vWXZ.x + vWXZ.y, vAlt * 2.2) * 0.14;
+            float lr = lumOf(pC(11, pr)) / uLumA[11], capa = vnT(vec2(vAlt * 1.7, (vWXZ.x + vWXZ.y) * 0.04));
+            vec3 cal = mix(vec3(0.55, 0.45, 0.30), vec3(0.36, 0.25, 0.15), capa) * clamp(pow(lr, 0.9), 0.4, 1.6);
+            float mata = smoothstep(0.50, 0.68, vnT(vWXZ * 0.16 + vAlt * 0.2) * 0.65 + vnT(vWXZ * 0.7 + vAlt) * 0.35);
+            cal = mix(cal, vec3(0.055, 0.095, 0.025) * clamp(lumOf(pC(10, pr * 3.0)) / uLumA[10], 0.4, 2.0), mata);
+            diffuseColor.rgb = mix(diffuseColor.rgb, cal, roca);
+            nmT += (pN(11, pr).xy * 2.0 - 1.0) * 1.5 * roca;
+          }
+          // en el corregimiento el suelo es arena de coral, casi blanca
+          float blanca = step(-1450.0, vWXZ.x) * step(vWXZ.x, -450.0) * step(-4900.0, vWXZ.y) * step(vWXZ.y, -3900.0) * (1.0 - verde);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.43, 0.31) * clamp(pow(lumOf(pC(25, vWXZ * 0.4)) / uLumA[25], 0.8), 0.6, 1.4) * (0.82 + 0.3 * vnT(vWXZ * 0.21)), blanca * 0.82);
           float m2 = vnT(vWXZ * 0.13 + 3.0) * 0.68 + vnT(vWXZ * 0.75) * 0.32 - (lA - 1.0) * 0.045;
           float orilla = smoothstep(0.70, 0.80, m2) * kc, charco = smoothstep(0.795, 0.815, m2) * kc;
           diffuseColor.rgb *= 1.0 - 0.4 * orilla;

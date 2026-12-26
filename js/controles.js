@@ -144,7 +144,7 @@ export class Controles {
       let nx = this.pos.x + (mx / l) * v * dt * Math.min(1, Math.hypot(fw, dr)), nz = this.pos.z + (mz / l) * v * dt * Math.min(1, Math.hypot(fw, dr));
       if (this.colision) [nx, nz] = this.colision(this.pos.x, this.pos.z, nx, nz);
       // no se camina mar adentro (el agua llega al pecho)
-      if (alturaEn(nx, nz) > -1.0) { this.pos.x = nx; this.pos.z = nz; }
+      if (alturaEn(nx, nz) > -1.0 || (this.piso && this.piso(nx, nz) !== null)) { this.pos.x = nx; this.pos.z = nz; }
       const enCasa = this.piso ? this.piso(this.pos.x, this.pos.z) : null;
       const g = (enCasa ?? Math.max(alturaEn(this.pos.x, this.pos.z), -0.6)) + (enCasa === null ? 1.7 : 1.58);
       this.cy += (g - this.cy) * (1 - Math.exp(-14 * dt));

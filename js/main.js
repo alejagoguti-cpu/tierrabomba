@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { cargarGeo, G, aEscena, alturaEn, sol, nivelar, aplanar } from './geo.js';
+import { cargarGeo, G, aEscena, alturaEn, sol, nivelar, aplanar, barrancos } from './geo.js';
 import { Terreno } from './terreno.js';
 import { Agua } from './agua.js';
 import { Controles } from './controles.js';
@@ -11,6 +11,9 @@ import { Interiores } from './interiores.js';
 import { Calle } from './calle.js';
 import { cargarFuertes } from './fuerte.js';
 import { Cano, ocupaCano } from './cano.js';
+import { Pueblo, ocupaPueblo, obrasPueblo } from './pueblo.js';
+import { separar } from './separar.js';
+import { cargarCiudad } from './ciudad.js';
 import { preparar, construir, enSitio, SITIOS } from './equip.js';
 import { Vida } from './vida.js';
 import { sembrarMonte } from './monte.js';
@@ -39,6 +42,7 @@ async function iniciar() {
   await cargarGeo();
   for (const f of await (await fetch('datos/fuertes.json')).json()) if (f.caja) nivelar(f.caja, f.tierra);
   aplanar(2334, -541, 36);   // plaza de la iglesia de Caño del Oro
+  barrancos();
   dice('Cargando materiales…');
   await cargarPBR();
   const canvas = $('#c');
@@ -108,22 +112,27 @@ async function iniciar() {
   const isla = (d) => d.p[1] / 10 > -5790;
   const todas = casasD.filter(d => isla(d) && !enCalco(d)).concat(calcadas);
   const fuertes = await cargarFuertes(escena);
-  const casas = new Casas(escena, preparar(todas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)), viasD);
+  const casas = new Casas(escena, separar(preparar(todas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z) || ocupaPueblo(x, z)), obrasPueblo()), viasD);
   const verSitios = construir(escena, casas);
   const cano = new Cano(escena); casas.bardas.push(...cano.muros);
+  const pueblo = new Pueblo(escena); casas.bardas.push(...pueblo.muros);
+  await cargarCiudad(escena);
   casas.bardas.push(...fuertes.muros); fuertes.muros = { push: (m) => casas.bardas.push(m) };
   const vias = new Vias(escena, viasD, casas);
   const arboles = new Arboles(escena, renderer, { sol: luzSol, hemi });
-  arboles.veto = (x, z) => enSitio(x, z) || fuertes.contiene(x, z) || ocupaCano(x, z);
+  const enPunta = (x, z) => x > -1450 && x < -480 && z > -4900 && z < -3900;   // ahí los árboles van donde la foto los muestra
+  const arbPunta = await (await fetch('datos/arboles_punta.json')).json();
+  arboles.veto = (x, z) => enPunta(x, z) || enSitio(x, z) || fuertes.contiene(x, z) || ocupaCano(x, z) || ocupaPueblo(x, z);
   const ctl = new Controles(cam, canvas, terreno);
   ctl.colision = (a, b, c, d) => casas.colision(a, b, c, d);
   const interiores = new Interiores(escena, casas);
-  ctl.piso = (x, z) => fuertes.suelo(x, z) ?? cano.suelo(x, z) ?? interiores.suelo(x, z);
+  ctl.piso = (x, z) => fuertes.suelo(x, z) ?? cano.suelo(x, z) ?? pueblo.suelo(x, z) ?? interiores.suelo(x, z);
   const calle = new Calle(escena, casas, viasD);
   vias.andenes(calle.zx, calle.zz, calle.R);
   const vida = new Vida(escena, casas, viasD);
-  const monte = sembrarMonte(casas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z));
-  arboles.agregar(MOVIL ? monte.filter((_, i) => i % 2 === 0) : monte);
+  const monte = sembrarMonte(casas, viasD, (x, z) => enPunta(x, z) || fuertes.contiene(x, z) || ocupaCano(x, z) || ocupaPueblo(x, z));
+  const todosArb = monte.concat(arbPunta.filter(a => alturaEn(a[0], a[1]) > 0.7 && !ocupaPueblo(a[0], a[1]) && !enSitio(a[0], a[1])));
+  arboles.agregar(MOVIL ? todosArb.filter((_, i) => i % 2 === 0) : todosArb);
   const muellesD = await (await fetch('datos/muelles.json')).json();
   const lanchas = new Lanchas(escena, casas, muellesD, (x, z) => fuertes.contiene(x, z));
   const mundoObj = { fuertes, vida, calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
@@ -147,8 +156,10 @@ async function iniciar() {
   if (q.has('v')) { const L = LUGARES[+q.get('v')]; const [x, z] = L[6] ? [L[1], L[2]] : aEscena(L[1], L[2]); ctl.t.set(x, 0, z); ctl.dist = L[3]; ctl.yaw = L[4]; ctl.pitch = L[5]; }
 
   // interfaz
-  for (const S of SITIOS) LUGARES.push([S.corto, S.ll[0], S.ll[1], S.tipo === 'cancha' ? 75 : 55, Math.atan2(-S.vx, -S.vz) + 0.45, 0.42]);
+  for (const S of SITIOS) LUGARES.push([S.corto, ...(S.xz ? [S.x, S.z] : S.ll), S.tipo === 'cancha' ? 75 : 55, Math.atan2(-S.vx, -S.vz) + 0.45, 0.42, !!S.xz]);
   for (const f of fuertes.lista) LUGARES.push([f.corto, ...f.p.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]).map(v => v / f.p.length), f.patio ? 150 : 110, 1.1, 0.55, true, f.patio ? [f.x + 4, f.z + 16, 0.3] : null]);
+  LUGARES.push(['Colegio y canchas de Tierra Bomba', -1038, -4755, 100, 0.414, 0.55, true]);
+  LUGARES.push(['Corregimiento de Tierra Bomba (muelle)', -850, -4560, 130, Math.PI / 2 + 0.3, 0.34, true]);
   LUGARES.push(['Iglesia de Caño del Oro', 2344, -549, 45, -0.66, 0.42, true], ['Ruina gótica (Caño del Oro)', 2486, -538, 40, 1.45, 0.2, true]);
   const sel = $('#lugares');
   LUGARES.forEach((L, i) => { const o = document.createElement('option'); o.value = i; o.textContent = L[0]; sel.appendChild(o); });

@@ -52,6 +52,38 @@ export function aplanar(cx, cz, r, borde = 22) {
     const k = j * G.gw + i, t = Math.min(1, Math.max(0, (d - r) / borde)); G.h[k] = h + (G.h[k] - h) * t;
   }
 }
+// Barrancos de la punta del corregimiento: repisa baja en la orilla, pared abrupta y la meseta arriba.
+// El modelo de relieve de 30 m los convierte en una rampa suave; se ven así en las fotos tomadas desde el agua.
+export function barrancos() {
+  const { w, h: H, mpp, cell } = G.meta, paso = cell * mpp;
+  // la loma del corregimiento: el relieve de 30 m la aplana; se levanta lo que está por encima de la orilla
+  for (let j = 0; j < G.gh; j++) for (let i = 0; i < G.gw; i++) {
+    const x = ((i + 0.5) * cell - w / 2) * mpp, z = ((j + 0.5) * cell - H / 2) * mpp, k = j * G.gw + i;
+    const borde = Math.min(1, Math.max(0, Math.min(x + 1500, -450 - x, z + 4950, -3750 - z) / 150));
+    if (borde > 0 && G.h[k] > 2.5) G.h[k] += (G.h[k] - 2.5) * 0.45 * borde;
+  }
+  const orig = G.h.slice();
+  const tramos = [[-1420, -4520, -1150, -3920, 1], [-700, -4270, -500, -3930, 1]];   // x0, z0, x1, z1, fuerza
+  for (const [x0, z0, x1, z1, f] of tramos) {
+    for (let j = 0; j < G.gh; j++) for (let i = 0; i < G.gw; i++) {
+      const x = ((i + 0.5) * cell - w / 2) * mpp, z = ((j + 0.5) * cell - H / 2) * mpp;
+      if (x < x0 || x > x1 || z < z0 || z > z1 || orig[j * G.gw + i] <= 0.05) continue;
+      let d = 60;                                                  // distancia al mar (m)
+      for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) if (orig[(j + b) * G.gw + i + a] <= 0.05) d = Math.min(d, Math.hypot(a, b) * paso);
+      const t = Math.min(1, Math.max(0, (d - 17) / 14)), arriba = Math.max(orig[j * G.gw + i] * 1.15, 15 * f), rug = 1.4 * Math.sin(x * 0.11 + z * 0.07) + 0.8 * Math.sin(z * 0.23 - x * 0.05);
+      const nuevo = 1.6 + (arriba + rug - 1.6) * t * t * (3 - 2 * t);
+      const borde = Math.min(1, Math.min(x - x0, x1 - x, z - z0, z1 - z) / 40);
+      G.h[j * G.gw + i] = orig[j * G.gw + i] + (nuevo - orig[j * G.gw + i]) * Math.max(0, borde);
+    }
+  }
+}
+// altura de la superficie tal como se dibuja (vértices cada N celdas y triángulos planos): en las lomas
+// difiere del relieve fino, y lo que se apoya en él quedaría volando
+export function alturaMalla(x, z) {
+  const m = G.meta, d = (m.pieza / (G.mallaN || 256)) * m.mpp, x0 = (-m.w / 2) * m.mpp, z0 = (-m.h / 2) * m.mpp;
+  const i = Math.floor((x - x0) / d), j = Math.floor((z - z0) / d), a = x0 + i * d, b = z0 + j * d;
+  return Math.min(alturaEn(x, z), alturaEn(a, b), alturaEn(a + d, b), alturaEn(a, b + d), alturaEn(a + d, b + d));
+}
 export const enTierra = (x, z) => alturaEn(x, z) > 0.05;
 
 // posicion del sol (NOAA simplificado). fecha UTC, devuelve {az (desde el norte, horario), el} en radianes

@@ -3,11 +3,9 @@ import * as THREE from 'three';
 import { alturaEn, aEscena } from './geo.js';
 
 export const SITIOS = [
-  { tipo: 'colegio', nombre: 'INSTITUCIÓN ETNOEDUCATIVA DE TIERRA BOMBA', corto: 'Colegio de Tierra Bomba', ll: [-75.54912, 10.36418] },
   { tipo: 'colegio', nombre: 'INSTITUCIÓN EDUCATIVA ASISCLO DE ÁVILA TORRES', corto: 'Colegio Asisclo (Bocachica)', ll: [-75.5796, 10.32497] },
   { tipo: 'colegio', nombre: 'GIMNASIO CRISTIANO DE BOCACHICA', corto: 'Gimnasio Cristiano (Bocachica)', ll: [-75.58198, 10.32393] },
   { tipo: 'colegio', nombre: 'FUNDACIÓN AMIGOS DEL MAR', corto: 'Fundación Amigos del Mar', ll: [-75.57528, 10.37778] },
-  { tipo: 'cancha', corto: 'Cancha de Tierrabomba', ll: [-75.55451, 10.36516] },
   { tipo: 'cancha', corto: 'Placa de Caño del Oro', ll: [-75.54567, 10.34252], xz: [2303, -516], placa: true },
   { tipo: 'cancha', corto: 'Cancha sur de Caño del Oro', ll: [-75.54869, 10.33812] },
 ];
@@ -34,7 +32,7 @@ export function preparar(casas, vias, veto = () => false) {
   const quedan = casas.filter(d => { let x = 0, z = 0; for (let k = 0; k < d.p.length; k += 2) { x += d.p[k]; z += d.p[k + 1]; } const n = d.p.length / 2; return !dentro(x / n / 10, z / n / 10) && !veto(x / n / 10, z / n / 10); });
   const obra = (S, u, v, ancho, fondo, tipo) => {
     const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => P(S, u + a * ancho / 2, v + b * fondo / 2));
-    quedan.push({ p: q.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]), c: [170, 170, 170], s: 1, a: ancho * fondo, tipo, f: [-S.vx, -S.vz], color: S.color });
+    quedan.push({ p: q.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]), c: [170, 170, 170], s: 1, a: ancho * fondo, tipo, f: [-S.vx, -S.vz], color: S.color, pisos: S.pisos || 0 });
   };
   for (const S of SITIOS) {
     if (S.tipo === 'colegio') { obra(S, -1, 7.5, 21, 7, 'aula'); obra(S, 10.5, -2.5, 7, 9.5, 'aula'); }

@@ -1,6 +1,6 @@
 import { MOVIL, soltar } from './movil.js';
 import * as THREE from 'three';
-import { G, alturaEn, aEscena } from './geo.js';
+import { G, alturaEn, alturaMalla, aEscena } from './geo.js';
 import { PBR_GLSL, unifPBR } from './pbr.js';
 
 // ---------- azar determinista ----------
@@ -287,7 +287,8 @@ export class Casas {
     const pintado = pintura(seed), paint = c.color || [0, 1, 2].map(k => srgb2lin(pintado[k] * 0.7 + 0.15));
     for (const [a, b, n] of [[[-1, -1], [1, -1], [-ez[0], 0, -ez[1]]], [[1, -1], [1, 1], [ex[0], 0, ex[1]]], [[1, 1], [-1, 1], [ez[0], 0, ez[1]]], [[-1, 1], [-1, -1], [-ex[0], 0, -ex[1]]]]) {
       const L = Math.hypot((b[0] - a[0]) * hu, (b[1] - a[1]) * hv), w = [L, rnd(seed, 4), h, K.MURO];
-      A.quad(pt(a[0] * hu, a[1] * hv, piso - 0.5), pt(b[0] * hu, b[1] * hv, piso - 0.5), pt(b[0] * hu, b[1] * hv, piso + h), pt(a[0] * hu, a[1] * hv, piso + h), n, [0, -0.5], [L, -0.5], [L, h], [0, h], paint, w);
+      const y0 = Math.min(piso - 0.5, alturaMalla(...[0, 2].map(k => pt(a[0] * hu, a[1] * hv, 0)[k])) - 1.5), y1 = Math.min(piso - 0.5, alturaMalla(...[0, 2].map(k => pt(b[0] * hu, b[1] * hv, 0)[k])) - 1.5);
+      A.quad(pt(a[0] * hu, a[1] * hv, y0), pt(b[0] * hu, b[1] * hv, y1), pt(b[0] * hu, b[1] * hv, piso + h), pt(a[0] * hu, a[1] * hv, piso + h), n, [0, y0 - piso], [L, y1 - piso], [L, h], [0, h], paint, w);
       const huecos = Math.max(1, Math.floor(2 * L / 2.8)), puerta = Math.floor(rnd(seed, 8) * huecos);
       for (let k = 0; k < huecos; k++) {
         const t = (k + 0.5) / huecos, medio = 0.5 / Math.max(2 * L, 1), y0 = k === puerta ? 0 : 0.95, y1 = k === puerta ? 2.1 : 2.05;
@@ -401,9 +402,9 @@ export class Casas {
     const gy = pts.map(([x, z]) => alturaEn(x, z));
     const piso = Math.max(Math.max(...gy), 0.3) + 0.22;                 // nivel del piso terminado
     const dosPisos = !c.tipo && c.tec !== 'x' && (c.tec ? c.pisos === 2 || (c.ar > 70 && rnd(seed, 2) < 0.16) : c.ar > 58 && rnd(seed, 2) < 0.4);
-    const alto = c.tipo === 'iglesia' ? 4.6 : c.tipo === 'aula' ? 3.2 : (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
+    const alto = c.tipo === 'iglesia' ? 4.6 : c.tipo === 'aula' ? (c.pisos === 2 ? 5.6 : 3.2) : (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
     // pintura
-    const pt = pintura(seed); const sPint = rnd(seed, 4);
+    const pt = pintura(seed); const sPint = c.tipo === 'aula' && c.pisos === 2 ? 0.05 : rnd(seed, 4);   // el colegio es de bloque a la vista
     const apag = (v, g) => g + (v - g) * 0.56, gris = (pt[0] + pt[1] + pt[2]) / 3, vr = 0.86 + 0.14 * rnd(seed, 5);
     let paint = [srgb2lin(apag(pt[0], gris) * vr), srgb2lin(apag(pt[1], gris) * vr), srgb2lin(apag(pt[2], gris) * vr)];
     if (c.tipo) paint = c.color || (c.tipo === 'iglesia' ? [0.78, 0.72, 0.56] : [0.74, 0.73, 0.68]);
@@ -434,7 +435,7 @@ export class Casas {
     for (let i = 0; i < n; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 0.2) continue;
       const dx = (bx - ax) / L, dz = (bz - az) / L, nx = dz, nz = -dx; const N = [nx, 0, nz];
-      const yb = (u) => Math.min(alturaEn(ax + dx * u, az + dz * u) - 0.25, piso - 0.3);
+      const yb = (u) => Math.min(alturaMalla(ax + dx * u, az + dz * u) - 1.2, piso - 0.3);
       const P = (u, y, dep = 0) => [ax + dx * u - nx * dep, y, az + dz * u - nz * dep];
       const wInfo = [L, sPint, H, K.MURO];
       const rect = (u0, u1, v0, v1, ground) => {
@@ -449,7 +450,7 @@ export class Casas {
         else if (L > 10) for (let s = 0; s < 5; s++) { const cu = L / 5 * (s + 0.5); huecos.push({ tipo: 'ventana', u0: cu - 0.55, u1: cu + 0.55, v0: 1.3, v1: 3.4, s, estilo: 0 }); }
       } else if (c.tipo === 'aula' && i === frente) {
         const ns = Math.max(3, Math.floor(L / 2.6)), sp = L / ns;
-        for (let s = 0; s < ns; s++) { const cu = sp * (s + 0.5); if (s === 1 || (ns > 5 && s === ns - 2)) huecos.push({ tipo: 'puerta', u0: cu - 0.55, u1: cu + 0.55, v0: 0.04, v1: 2.3, s }); else huecos.push({ tipo: 'ventana', u0: cu - 0.8, u1: cu + 0.8, v0: 1.0, v1: 2.4, s, estilo: 0 }); }
+        for (let s = 0; s < ns; s++) { const cu = sp * (s + 0.5); if (c.pisos === 2) huecos.push({ tipo: 'ventana', u0: cu - 0.8, u1: cu + 0.8, v0: 3.7, v1: 5.0, s, estilo: 0 }); if (s === 1 || (ns > 5 && s === ns - 2)) huecos.push({ tipo: 'puerta', u0: cu - 0.55, u1: cu + 0.55, v0: 0.04, v1: 2.3, s }); else huecos.push({ tipo: 'ventana', u0: cu - 0.8, u1: cu + 0.8, v0: 1.0, v1: 2.4, s, estilo: 0 }); }
       } else if (L >= 1.9 && !meds[i]) {
         const esFrente = i === frente;
         const ns = Math.max(1, Math.floor((L - 0.5) / (esFrente ? 2.2 : 2.7)));
@@ -489,12 +490,13 @@ export class Casas {
           A.quad(P(h.u0 - 0.14, piso + v - g, -0.045), P(h.u1 + 0.14, piso + v + g, -0.045), P(h.u1 + 0.14, piso + v + g + 0.13, -0.045), P(h.u0 - 0.14, piso + v - g + 0.13, -0.045), N, [0, 0], [w, 0], [w, 0.13], [0, 0.13], [1, 1, 1], [w, a, 0.13, K.PUERTA]);
         }
       }
-      if (!c.tipo && !meds[i] && L > 1.2) this.relieve(A, { L, P, N, piso, H, alto }, huecos, seed, paint, sPint, trim);
+      if (c.tipo === 'aula' && c.pisos === 2 && i === frente) this.fachada(A, c, { ax, az, dx, dz, nx, nz, L }, piso, alto, true, seed, paint);
+      if ((!c.tipo || c.pisos === 2) && !meds[i] && L > 1.2) this.relieve(A, { L, P, N, piso, H, alto }, huecos, seed, paint, sPint, trim);
       // puntales de madera sosteniendo el muro
       if (!c.tipo && !meds[i] && L > 2.4 && rnd(seed * 13 + i, 1) < 0.2) for (const u of [0.35, L - 0.35]) {
         if (huecos.some(h => u > h.u0 - 0.25 && u < h.u1 + 0.25)) continue;
         const pie = P(u + (rnd(seed + i, 5) - 0.5) * 0.3, 0, -0.95);
-        palo(A, [pie[0], alturaEn(pie[0], pie[2]) - 0.05, pie[2]], P(u, piso + 1.9 + rnd(seed + i, 6) * 0.5, -0.05), 0.045);
+        palo(A, [pie[0], alturaMalla(pie[0], pie[2]) - 0.6, pie[2]], P(u, piso + 1.9 + rnd(seed + i, 6) * 0.5, -0.05), 0.045);
       }
       // latas clavadas tapando huecos del muro
       if (!c.tipo && !meds[i] && L > 2) for (let k = 0; k < 3; k++) {
@@ -519,7 +521,7 @@ export class Casas {
           // gradas de afuera cuando el piso queda alto
           const caida = piso - alturaEn(p.x + nx * 0.5, p.z + nz * 0.5);
           const ng = Math.min(5, Math.ceil(caida / 0.19) - 1);
-          for (let g = 1; g <= ng; g++) caja(A, p.x + nx * (0.17 + 0.29 * g), p.z + nz * (0.17 + 0.29 * g), dx, dz, 1.35, 0.3, piso - caida - 0.1, piso - (caida * g) / (ng + 1), [0.36, 0.35, 0.32]);
+          for (let g = 1; g <= ng; g++) caja(A, p.x + nx * (0.17 + 0.29 * g), p.z + nz * (0.17 + 0.29 * g), dx, dz, 1.35, 0.3, piso - caida - 1.6, piso - (caida * g) / (ng + 1), [0.36, 0.35, 0.32]);
         }
         seg(u, L);
       }
@@ -575,12 +577,12 @@ export class Casas {
     if (!dos && rnd(seed, 60) > 0.55) return;
     const W = (u, o) => [ax + dx * u + nx * o, az + dz * u + nz * o];
     const fondo = dos ? 1.0 : 1.35;
-    for (const u of [0.4, L / 2, L - 0.4]) { const [x, z] = W(u, fondo + 0.25); if (this.ocupado(x, z, c)) return; }
+    for (let u = 0.1; u <= L; u += 0.6) for (const o2 of [0.3, fondo * 0.6, fondo + 0.35]) { const [x, z] = W(u, o2); if (this.ocupado(x, z, c)) return; }
     if (this.cercaVia(...W(L / 2, fondo), 12)[0] < 1.3) return;
     const cemento = [0.30, 0.29, 0.26], madera = [0.13, 0.085, 0.05], color = rnd(seed, 61) < 0.45 ? [0.70, 0.68, 0.62] : rnd(seed, 62) < 0.5 ? madera : paint;
     const pieza = (u, o, ancho, hondo, y0, y1, col) => { const [x, z] = W(u, o); caja(A, x, z, dx, dz, ancho, hondo, y0, y1, col); };
     const n = Math.max(2, Math.round(L / 2.4) + 1), uk = (k) => 0.12 + (L - 0.24) * k / (n - 1);
-    const poste = (u, o, y1) => { const [x, z] = W(u, o); palo(A, [x, alturaEn(x, z) - 0.05, z], [x, y1, z], dos ? 0.085 : 0.06); };
+    const poste = (u, o, y1) => { const [x, z] = W(u, o); palo(A, [x, alturaMalla(x, z) - 0.6, z], [x, y1, z], dos ? 0.085 : 0.06); };
     if (dos) {
       const y = piso + 2.62;
       pieza(L / 2, fondo / 2, L, fondo, y, y + 0.15, cemento);
@@ -678,7 +680,7 @@ export class Casas {
   }
 
   dosAguas(A, c, r, eaveY, seed, paint, sPint, H) {
-    const slope = 0.24 + rnd(seed, 41) * 0.07, o = 0.3 + rnd(seed, 42) * 0.25;
+    const slope = 0.24 + rnd(seed, 41) * 0.07, o = c.tec ? 0.22 : 0.3 + rnd(seed, 42) * 0.25;
     const { ex, ez, hu, hv, cx, cz } = r;
     const ridge = eaveY + hv * slope + 0.04, ye = ridge - slope * (hv + o), HU = hu + o, HV = hv + o;
     const pt = (u, v, y) => [cx + ex[0] * u + ez[0] * v, y, cz + ex[1] * u + ez[1] * v];
