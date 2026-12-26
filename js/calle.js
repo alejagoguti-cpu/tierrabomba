@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { G, alturaEn, aEscena } from './geo.js';
+import { enSitio } from './equip.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 // nombre, alcance (m), cupo dibujado, sombra
@@ -72,7 +73,7 @@ export class Calle {
     if (!L.has(k)) L.set(k, []);
     L.get(k).push([x, y ?? Math.max(alturaEn(x, z), 0.02), z, giro, esc, extra]);
   }
-  libre(x, z, r = 0.25) { return alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + r, z, null) && !this.casas.ocupado(x - r, z, null) && !this.casas.ocupado(x, z + r, null) && !this.casas.ocupado(x, z - r, null); }
+  libre(x, z, r = 0.25) { return !enSitio(x, z) && alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + r, z, null) && !this.casas.ocupado(x - r, z, null) && !this.casas.ocupado(x, z + r, null) && !this.casas.ocupado(x, z - r, null); }
   // no tapar las puertas
   paso(x, z) { return this.puertas.every(([px, pz]) => (x - px) ** 2 + (z - pz) ** 2 > 1.7); }
 

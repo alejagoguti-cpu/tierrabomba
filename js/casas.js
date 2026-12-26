@@ -229,7 +229,7 @@ export class Casas {
       for (let k = 0; k < d.p.length; k += 2) pts.push([d.p[k] / 10, d.p[k + 1] / 10]);
       if (area(pts) < 0) pts.reverse();
       if (Math.abs(area(pts)) < 6) continue;
-      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: null, int: null, sobre: [] });
+      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: null, int: null, sobre: [], tipo: d.tipo || null, f: d.f || null });
     }
     // indice espacial de huellas y de vias
     this.celda = 40; this.idx = new Map(); this.vp = new Map();
@@ -335,8 +335,9 @@ export class Casas {
 
   // muros con vanos de las casas abiertas: se compara la distancia antes y despues para poder salir
   chocaMuro(x0, z0, x, z) {
-    const L = this.idx.get(this.key(x, z)); if (!L) return false;
+    const L = this.idx.get(this.key(x, z)) || [];
     const dist = (s, px, pz) => { const dx = s[2] - s[0], dz = s[3] - s[1], t = Math.max(0, Math.min(1, ((px - s[0]) * dx + (pz - s[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - s[0] - dx * t, pz - s[1] - dz * t); };
+    for (const s of this.bardas || []) { if (x < Math.min(s[0], s[2]) - 0.5 || x > Math.max(s[0], s[2]) + 0.5 || z < Math.min(s[1], s[3]) - 0.5 || z > Math.max(s[1], s[3]) + 0.5) continue; const d = dist(s, x, z); if (d < 0.28 && d < dist(s, x0, z0) - 1e-5) return true; }
     for (const c of L) {
       if (!c.int) continue;
       for (const s of c.int.muros) { const d = dist(s, x, z); if (d < 0.27 && d < dist(s, x0, z0) - 1e-5) return true; }
@@ -363,12 +364,13 @@ export class Casas {
     const pts = c.pts, n = pts.length, seed = c.i + 1;
     const gy = pts.map(([x, z]) => alturaEn(x, z));
     const piso = Math.max(Math.max(...gy), 0.3) + 0.22;                 // nivel del piso terminado
-    const dosPisos = c.ar > 95 && rnd(seed, 2) < 0.28;
-    const alto = (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
+    const dosPisos = !c.tipo && c.ar > 95 && rnd(seed, 2) < 0.28;
+    const alto = c.tipo === 'iglesia' ? 4.6 : c.tipo === 'aula' ? 3.2 : (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
     // pintura
     const pt = pintura(seed); const sPint = rnd(seed, 4);
-    const apag = (v, g) => g + (v - g) * 0.97, gris = (pt[0] + pt[1] + pt[2]) / 3, vr = 0.86 + 0.14 * rnd(seed, 5);
-    const paint = [srgb2lin(apag(pt[0], gris) * vr), srgb2lin(apag(pt[1], gris) * vr), srgb2lin(apag(pt[2], gris) * vr)];
+    const apag = (v, g) => g + (v - g) * 0.56, gris = (pt[0] + pt[1] + pt[2]) / 3, vr = 0.86 + 0.14 * rnd(seed, 5);
+    let paint = [srgb2lin(apag(pt[0], gris) * vr), srgb2lin(apag(pt[1], gris) * vr), srgb2lin(apag(pt[2], gris) * vr)];
+    if (c.tipo) paint = c.tipo === 'iglesia' ? [0.78, 0.72, 0.56] : [0.74, 0.73, 0.68];
     const trim = rnd(seed, 6) < 0.5 ? [0.80, 0.78, 0.72] : [srgb2lin(0.28), srgb2lin(0.17), srgb2lin(0.09)];
     // tipo de techo segun el color visto desde el aire
     const [r, g, b] = c.col; const lum = (r + g + b) / 3, rojo = r > g * 1.18 && r > b * 1.35 && lum > 70;
@@ -389,6 +391,7 @@ export class Casas {
     }
     if (frente < 0) { let bl = 0; for (let i = 0; i < n; i++) { const L = Math.hypot(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1]); if (!meds[i] && L > bl && L > 2.6) { bl = L; frente = i; } } }
     const H = alto + parapeto;
+    if (c.f) { let m = -2; for (let i = 0; i < n; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az) || 1, p = ((bz - az) * c.f[0] - (bx - ax) * c.f[1]) / L; if (p > m) { m = p; frente = i; } } }
     // se puede entrar: casas de la zona con un frente donde cabe la puerta
     const abre = c.abierta && frente >= 0 && Math.hypot(pts[(frente + 1) % n][0] - pts[frente][0], pts[(frente + 1) % n][1] - pts[frente][1]) >= 1.9;
     const int = abre ? { piso, alto: dosPisos ? 2.65 : alto, paint, seed, rect, pts, frente, lados: [], muros: [], estorbos: [], losa: dosPisos || tipoTecho === K.LOSA, dos: dosPisos, puerta: null } : null;
@@ -405,7 +408,13 @@ export class Casas {
       };
       // huecos
       const huecos = [];
-      if (L >= 1.9 && !meds[i]) {
+      if (c.tipo === 'iglesia') {
+        if (i === frente) { huecos.push({ tipo: 'puerta', u0: L / 2 - 0.95, u1: L / 2 + 0.95, v0: 0.04, v1: 2.9, s: 1 }); for (const [u, s] of [[1.4, 0], [L - 1.4, 2]]) huecos.push({ tipo: 'ventana', u0: u - 0.4, u1: u + 0.4, v0: 1.5, v1: 3.2, s, estilo: 0 }); }
+        else if (L > 10) for (let s = 0; s < 5; s++) { const cu = L / 5 * (s + 0.5); huecos.push({ tipo: 'ventana', u0: cu - 0.55, u1: cu + 0.55, v0: 1.3, v1: 3.4, s, estilo: 0 }); }
+      } else if (c.tipo === 'aula' && i === frente) {
+        const ns = Math.max(3, Math.floor(L / 2.6)), sp = L / ns;
+        for (let s = 0; s < ns; s++) { const cu = sp * (s + 0.5); if (s === 1 || (ns > 5 && s === ns - 2)) huecos.push({ tipo: 'puerta', u0: cu - 0.55, u1: cu + 0.55, v0: 0.04, v1: 2.3, s }); else huecos.push({ tipo: 'ventana', u0: cu - 0.8, u1: cu + 0.8, v0: 1.0, v1: 2.4, s, estilo: 0 }); }
+      } else if (L >= 1.9 && !meds[i]) {
         const esFrente = i === frente;
         const ns = Math.max(1, Math.floor((L - 0.5) / (esFrente ? 2.2 : 2.7)));
         const sp = L / ns; const slotPuerta = esFrente ? Math.floor(rnd(seed, 20 + i) * ns) : (L > 3.4 && rnd(seed, 30 + i) < 0.25 ? Math.floor(rnd(seed, 31 + i) * ns) : -1);
@@ -435,7 +444,7 @@ export class Casas {
       }
       rect(cur, L, 0, H, true);
       // tablas clavadas en las ventanas rotas
-      if (c.abierta) for (const h of huecos) {
+      if (!c.tipo) for (const h of huecos) {
         if (h.tipo !== 'ventana') continue; const s = seed * 17 + i * 5 + h.s; if (rnd(s, 1) > 0.3) continue;
         const n = 2 + Math.floor(rnd(s, 2) * 3);
         for (let k = 0; k < n; k++) {
@@ -444,13 +453,13 @@ export class Casas {
         }
       }
       // puntales de madera sosteniendo el muro
-      if (c.abierta && !meds[i] && L > 2.4 && rnd(seed * 13 + i, 1) < 0.2) for (const u of [0.35, L - 0.35]) {
+      if (!c.tipo && !meds[i] && L > 2.4 && rnd(seed * 13 + i, 1) < 0.2) for (const u of [0.35, L - 0.35]) {
         if (huecos.some(h => u > h.u0 - 0.25 && u < h.u1 + 0.25)) continue;
         const pie = P(u + (rnd(seed + i, 5) - 0.5) * 0.3, 0, -0.95);
         palo(A, [pie[0], alturaEn(pie[0], pie[2]) - 0.05, pie[2]], P(u, piso + 1.9 + rnd(seed + i, 6) * 0.5, -0.05), 0.045);
       }
       // latas clavadas tapando huecos del muro
-      if (c.abierta && !meds[i] && L > 2) for (let k = 0; k < 3; k++) {
+      if (!c.tipo && !meds[i] && L > 2) for (let k = 0; k < 3; k++) {
         const s = seed * 31 + i * 7 + k; if (rnd(s, 1) > 0.34) continue;
         const w = 0.55 + rnd(s, 2) * 0.6, alt = 0.6 + rnd(s, 3) * 1.0, u = 0.1 + rnd(s, 4) * Math.max(0, L - w - 0.2), v = rnd(s, 5) < 0.55 ? 0.02 : rnd(s, 6) * (H - alt - 0.1);
         if (huecos.some(h => u + w > h.u0 - 0.1 && u < h.u1 + 0.1 && v + alt > h.v0 - 0.1 && v < h.v1 + 0.1)) continue;
@@ -477,6 +486,12 @@ export class Casas {
       }
     }
     c.int = int;
+    if (int) int.tipo = c.tipo;
+    if (c.tipo === 'iglesia' && int) {        // espadaña y cruz sobre la entrada
+      const l = int.lados.find((_, k) => k === frente) || int.lados[0], um = l.L / 2, x = l.ax + l.dx * um - l.nx * 0.16, z = l.az + l.dz * um - l.nz * 0.16, y = piso + alto, blanco = [0.62, 0.58, 0.46];
+      caja(A, x, z, l.dx, l.dz, 3.0, 0.32, y - 0.1, y + 2.4, blanco); caja(A, x, z, l.dx, l.dz, 1.7, 0.32, y + 2.4, y + 3.6, blanco);
+      caja(A, x, z, l.dx, l.dz, 0.14, 0.12, y + 3.6, y + 5.0, [0.08, 0.05, 0.03]); caja(A, x, z, l.dx, l.dz, 0.7, 0.12, y + 4.35, y + 4.53, [0.08, 0.05, 0.03]);
+    }
     // techo
     if (tipoTecho === K.LOSA) this.losa(A, c, pts, piso + alto, seed, rect);
     else this.dosAguas(A, c, rect, piso + alto, seed, paint, sPint, H);

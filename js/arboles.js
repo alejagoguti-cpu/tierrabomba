@@ -76,7 +76,7 @@ export class Arboles {
       const pos = new Float32Array(n * 3), inf = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         const x = x0 + (dv.getUint16(i * 6, true) / 65535) * this.S, z = z0 + (dv.getUint16(i * 6 + 2, true) / 65535) * this.S;
-        pos[i * 3] = x; pos[i * 3 + 1] = Math.max(alturaEn(x, z), 0) - 0.2; pos[i * 3 + 2] = z;
+        pos[i * 3] = x; pos[i * 3 + 1] = this.veto && this.veto(x, z) ? -200 : Math.max(alturaEn(x, z), 0) - 0.2; pos[i * 3 + 2] = z;
         inf[i * 2] = dv.getUint8(i * 6 + 4); inf[i * 2 + 1] = dv.getUint8(i * 6 + 5) / 100;
       }
       const g = new THREE.InstancedBufferGeometry(); g.index = this.geoBase.index;

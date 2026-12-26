@@ -93,12 +93,13 @@ export class Controles {
   alternar() { this.modo === 'vuelo' ? this.caminar() : this.volar(); }
   caminar(x = null, z = null) {
     if (x === null) { x = this.t.x; z = this.t.z; }
-    if (alturaEn(x, z) < 0.1) { // en el mar: buscar tierra cercana
+    const dentro = this.piso ? this.piso(x, z) : null;
+    if (dentro === null && alturaEn(x, z) < 0.1) { // en el mar: buscar tierra cercana
       let best = null;
       for (let r = 20; r < 2500 && !best; r += 20) for (let a = 0; a < 24; a++) { const xx = x + Math.cos(a * 0.2618) * r, zz = z + Math.sin(a * 0.2618) * r; if (alturaEn(xx, zz) > 0.6) { best = [xx, zz]; break; } }
       if (best) [x, z] = best;
     }
-    this.modo = 'caminar'; this.pos.set(x, 0, z); this.cy = Math.max(alturaEn(x, z), 0) + 1.7; this.pitch = 0.0; this.anim = null;
+    this.modo = 'caminar'; this.pos.set(x, 0, z); this.cy = (dentro ?? Math.max(alturaEn(x, z), 0)) + 1.7; this.pitch = 0.0; this.anim = null;
     document.body.dataset.modo = 'caminar';
   }
   volar() {

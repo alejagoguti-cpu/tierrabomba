@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { alturaEn } from './geo.js';
+import { SITIOS } from './equip.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const ADULTOS = ['Male_Adult_04', 'Male_Adult_12', 'Male_Adult_18', 'Female_Adult_01', 'Female_Adult_07', 'Female_Adult_08', 'Female_Adult_14'];
@@ -49,6 +50,8 @@ export class Vida {
         }
       }
     }
+    // niños en el patio de los colegios y en las canchas
+    for (const S of SITIOS) { if (S.tipo === 'iglesia') continue; for (let i = 0; i < 9; i++) { s++; const u = (azar(s, 1) - 0.5) * S.hu * 1.3, v = S.tipo === 'colegio' ? -8 + azar(s, 2) * 9 : (azar(s, 2) - 0.5) * 16, x = S.x + S.ux * u + S.vx * v, z = S.z + S.uz * u + S.vz * v; if (this.libre(x, z)) this.sitios.push({ x, z, mod: i < 7 ? NINOS[i % 2] : ADULTOS[Math.floor(azar(s, 3) * 7)], giro: azar(s, 4) * 6.283, anda: false, s }); } }
     // gente que camina por las calles
     for (const v of vias) for (let k = 0; k + 3 < v.p.length; k += 2) {
       const x0 = v.p[k] / 10, z0 = v.p[k + 1] / 10, x1 = v.p[k + 2] / 10, z1 = v.p[k + 3] / 10, L = Math.hypot(x1 - x0, z1 - z0); s++;

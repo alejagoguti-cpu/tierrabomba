@@ -35,6 +35,15 @@ export function alturaEn(x, z) {
   const i = y0 * gw + x0;
   return (a[i] * (1 - fx) + a[i + 1] * fx) * (1 - fy) + (a[i + gw] * (1 - fx) + a[i + gw + 1] * fx) * fy;
 }
+// corrige el relieve alrededor de un fuerte: mar dentro del recuadro y tierra plana donde la hay (el modelo de 30 m ahí se equivoca)
+export function nivelar(caja, tierra, alto = 1.35) {
+  const { w, h: H, mpp, cell } = G.meta, dentro = (x, z) => { let c = false; for (let i = 0, j = tierra.length - 1; i < tierra.length; j = i++) if ((tierra[i][1] > z) !== (tierra[j][1] > z) && x < (tierra[j][0] - tierra[i][0]) * (z - tierra[i][1]) / (tierra[j][1] - tierra[i][1]) + tierra[i][0]) c = !c; return c; };
+  const hondo = (x, z) => dentro(x, z) && [0, 1, 2, 3, 4, 5, 6, 7].every(k => dentro(x + 9 * Math.cos(k * 0.785), z + 9 * Math.sin(k * 0.785)));
+  for (let j = 0; j < G.gh; j++) for (let i = 0; i < G.gw; i++) {
+    const x = ((i + 0.5) * cell - w / 2) * mpp, z = ((j + 0.5) * cell - H / 2) * mpp;
+    if (x > caja[0] && x < caja[2] && z > caja[1] && z < caja[3]) G.h[j * G.gw + i] = hondo(x, z) ? alto : -0.9;
+  }
+}
 export const enTierra = (x, z) => alturaEn(x, z) > 0.05;
 
 // posicion del sol (NOAA simplificado). fecha UTC, devuelve {az (desde el norte, horario), el} en radianes

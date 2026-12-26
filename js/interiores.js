@@ -6,7 +6,7 @@ import { PBR_GLSL, unifPBR } from './pbr.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const MUEBLES = ['plastic_monobloc_chair_01', 'painted_wooden_chair_01', 'painted_wooden_table', 'painted_wooden_sofa', 'Television_01', 'painted_wooden_cabinet', 'painted_wooden_shelves',
-  'vintage_day_bed', 'painted_wooden_nightstand', 'small_lpg_tank', 'ceiling_fan', 'plastic_crate_02', 'pot_enamel_01', 'hanging_picture_frame_01', 'wooden_bucket_02', 'plastic_broom', 'painted_wooden_stool', 'plastic_jerrycan', 'barrel_03', 'trashbag', 'bleach_bottle', 'plastic_bottle_gallon', 'cement_bag'];
+  'vintage_day_bed', 'painted_wooden_nightstand', 'small_lpg_tank', 'ceiling_fan', 'plastic_crate_02', 'pot_enamel_01', 'hanging_picture_frame_01', 'wooden_bucket_02', 'plastic_broom', 'painted_wooden_stool', 'plastic_jerrycan', 'barrel_03', 'trashbag', 'bleach_bottle', 'plastic_bottle_gallon', 'cement_bag', 'SchoolDesk_01', 'SchoolChair_01', 'painted_wooden_bench', 'standing_chalkboard_01'];
 const NVANOS = 12;
 
 // luz de adentro: el cielo solo entra por puertas y ventanas
@@ -132,7 +132,7 @@ export class Interiores {
     const g = new THREE.Group(); g.userData = { geos: [], mats: [] };
     const muro = new Malla(), piso = new Malla(), cielo = new Malla(), madera = [];
     // colores de adentro: cal o la misma pintura, mas clara
-    const bloque = azar(s, 1) < 0.6;                       // bloque sin pañetar
+    const bloque = !I.tipo && azar(s, 1) < 0.6;                       // bloque sin pañetar
     const claro = bloque ? [0.33, 0.32, 0.29] : paint.map(v => v * 0.5 + 0.12);
     const zocalo = bloque ? claro : paint.map(v => v * 0.45);
     let nv = 0;
@@ -156,7 +156,7 @@ export class Interiores {
     // piso y cielo raso
     const contorno = I.pts.map(([x, z]) => new THREE.Vector2(x, z));
     const tri = THREE.ShapeUtils.triangulateShape(contorno, []);
-    const tierra = azar(s, 2) < 0.45, colPiso = tierra ? [0.21, 0.14, 0.085] : [0.24, 0.23, 0.21];
+    const tierra = !I.tipo && azar(s, 2) < 0.45, colPiso = tierra ? [0.21, 0.14, 0.085] : [0.24, 0.23, 0.21];
     for (const t of tri) {
       const p = t.map(i => I.pts[i]);
       piso.tri(p.map(([x, z]) => [x, y0, z]), [0, 1, 0], p, colPiso);
@@ -177,7 +177,7 @@ export class Interiores {
     // pared que separa la alcoba, con su vano y cortina
     let tabique = null;
     const puerta = I.puerta || { x: centro[0], z: centro[1] };
-    if (R.hu > 2.7) {
+    if (R.hu > 2.7 && !I.tipo) {
       const lado = ((puerta.x - R.cx) * ex[0] + (puerta.z - R.cz) * ex[1]) > 0 ? -1 : 1;
       const u = lado * R.hu * 0.28;
       let v0 = null, v1 = null;
@@ -215,8 +215,30 @@ export class Interiores {
       const geo = new THREE.BoxGeometry(v.largo, 0.09, 0.06), m = new THREE.Mesh(geo, matMadera);
       m.position.set(v.p[0], v.y, v.p[1]); m.rotation.y = Math.atan2(-v.dir[1], v.dir[0]); m.receiveShadow = true; g.add(m); g.userData.geos.push(geo);
     }
-    this.amoblar(c, g, uni, tabique);
+    if (I.tipo) this.publico(c, g, uni); else this.amoblar(c, g, uni, tabique);
     this.escena.add(g); g.updateMatrixWorld(true); this.vivas.set(c, g);
+  }
+
+  // aulas con pupitres y tablero; iglesia con bancas, altar y cruz
+  publico(c, grupo, uni) {
+    const I = c.int, R = I.rect, y0 = I.piso, mats = new Map(), iglesia = I.tipo === 'iglesia';
+    const material = (orig) => { let m = mats.get(orig); if (!m) { m = conLuz(orig.clone(), uni, 'mueble'); mats.set(orig, m); grupo.userData.mats.push(m); } return m; };
+    const poner = (nombre, x, z, giro) => { const d = this.muebles.get(nombre), o = new THREE.Group(); for (const p of d.partes) { const m = new THREE.Mesh(p.geometry, material(p.material)); p.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.castShadow = m.receiveShadow = true; o.add(m); } o.position.set(x, y0 - d.caja.min.y, z); o.rotation.y = giro; grupo.add(o); };
+    const P = (u, v) => [R.cx + R.ex[0] * u + R.ez[0] * v, R.cz + R.ex[1] * u + R.ez[1] * v];
+    const puerta = I.puerta, fin = ((puerta.x - R.cx) * R.ex[0] + (puerta.z - R.cz) * R.ex[1]) > 0 ? -1 : 1;   // el frente del salón, lejos de la entrada
+    const mira = (n) => { const b = this.muebles.get(n).caja, largoX = b.max.x - b.min.x > b.max.z - b.min.z; return Math.atan2(R.ex[0] * fin, R.ex[1] * fin) + (largoX ? 0 : Math.PI / 2); };
+    if (iglesia) {
+      for (let u = -R.hu + 3.2; u < R.hu - 3.4; u += 1.25) for (const v of [-R.hv * 0.5, R.hv * 0.5]) for (const dv of [-0.55, 0.55]) { const [x, z] = P(fin * u, v + dv * 1.05); poner('painted_wooden_bench', x, z, mira('painted_wooden_bench')); I.estorbos.push([x, z, 0.45]); }
+      const [ax, az] = P(fin * (R.hu - 2), 0); poner('painted_wooden_table', ax, az, mira('painted_wooden_table')); I.estorbos.push([ax, az, 1.0]);
+      const madera = new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.7 }); grupo.userData.mats.push(madera);
+      for (const [alto, ancho, y] of [[1.9, 0.14, 2.6], [0.14, 1.1, 3.0]]) { const g = new THREE.BoxGeometry(0.1, alto, ancho), m = new THREE.Mesh(g, madera), [x, z] = P(fin * (R.hu - 0.25), 0); m.position.set(x, y0 + y, z); m.rotation.y = Math.atan2(-R.ex[1], R.ex[0]); grupo.add(m); grupo.userData.geos.push(g); }
+    } else {
+      const [tx, tz] = P(fin * (R.hu - 0.6), -R.hv * 0.35); poner('standing_chalkboard_01', tx, tz, Math.atan2(-R.ex[0] * fin, -R.ex[1] * fin)); I.estorbos.push([tx, tz, 0.5]);
+      for (let u = -R.hu + 1.6; u < R.hu - 2.2; u += 1.5) for (let v = -R.hv + 1.0; v <= R.hv - 0.9; v += 1.25) {
+        const [x, z] = P(fin * u, v); if (Math.hypot(x - puerta.x + puerta.nx, z - puerta.z + puerta.nz) < 1.6) continue;
+        poner('SchoolDesk_01', x, z, mira('SchoolDesk_01')); const [sx, sz] = P(fin * (u - 0.55), v); poner('SchoolChair_01', sx, sz, Math.atan2(R.ex[0] * fin, R.ex[1] * fin)); I.estorbos.push([x, z, 0.38]);
+      }
+    }
   }
 
   // colchón delgado en el piso, hundido y manchado, con su trapo encima
