@@ -125,7 +125,7 @@ export class Lanchas {
         else if (h > 0.0 && h < 0.9 && (mx || mz) && !casas.ocupado(x, z, null) && !casas.ocupado(x + 3, z, null) && !casas.ocupado(x - 3, z, null) && azar(s, 3) < 0.3) arena.push([x, z, rumbo + (azar(s, 4) - 0.5) * 0.5, s]);
       }
     }
-    const lista = [...agua.slice(0, MOVIL ? 110 : 420), ...arena.slice(0, MOVIL ? 70 : 260)], mats = fibra();
+    const lista = [...agua.slice(0, MOVIL ? 45 : 420), ...arena.slice(0, MOVIL ? 25 : 260)], mats = fibra();
     this.mallas = []; this.flota = [];
     for (let v = 0; v < 6; v++) {
       const mias = lista.filter(o => Math.floor(azar(o[3], 9) * 6) === v); if (!mias.length) continue;

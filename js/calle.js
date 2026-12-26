@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { G, alturaEn, aEscena } from './geo.js';
 import { enSitio } from './equip.js';
+import { MOVIL } from './movil.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 // nombre, alcance (m), cupo dibujado, sombra
@@ -138,7 +139,7 @@ export class Calle {
   postes() {
     const puestos = [], cables = [], madera = [], concreto = [];
     const cerca = (x, z, d) => puestos.some(p => Math.hypot(p.x - x, p.z - z) < d);
-    const cable = (a, b, comba) => { if (Math.hypot(a[0] + 1012, a[2] + 4722) < 60 || Math.hypot(b[0] + 1012, b[2] + 4722) < 60) return; let p = a; for (let i = 1; i <= 10; i++) { const t = i / 10, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - comba * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; cables.push([p, q]); p = q; } };
+    const cable = (a, b, comba) => { if (Math.hypot(a[0] + 1012, a[2] + 4722) < 60 || Math.hypot(b[0] + 1012, b[2] + 4722) < 60) return; let p = a; for (let i = 1, n = MOVIL ? 4 : 10; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - comba * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; cables.push([p, q]); p = q; } };
     let s = 7;
     for (const v of this.vias) {
       if (/footway|path|steps/.test(v.t)) continue;
@@ -170,17 +171,22 @@ export class Calle {
       for (const p of puestos) { const q = Math.hypot(p.x - d.x, p.z - d.z); if (q < md) { md = q; m = p; } }
       if (m && azar(c.i, 3) < 0.8) cable([m.top[0], m.top[1] - 0.7 - azar(c.i, 4), m.top[2]], [d.x + d.nx * 0.03, c.int.piso + 2.45, d.z + d.nz * 0.03], 0.25 + azar(c.i, 5) * 0.6);
     }
-    const tubos = (lista, color, lados, rug) => {
+    const tubos = (todos, color, lados, rug) => {
+      const celdas = new Map(); for (const t of todos) { const k = Math.floor(t.de[0] / 200) + ',' + Math.floor(t.de[2] / 200); (celdas.get(k) || celdas.set(k, []).get(k)).push(t); }
+      return [...celdas.values()].map(uno);
+    };
+    const uno = (lista) => { const [color, lados, rug] = estilo;
       const geo = new THREE.CylinderGeometry(1, 1, 1, lados, 1, false), p = geo.attributes.position;
       const mat = new THREE.MeshStandardMaterial({ color, roughness: rug });
       const im = new THREE.InstancedMesh(geo, mat, lista.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3(), esc = new THREE.Vector3();
       lista.forEach((t, i) => { a.fromArray(t.de); b.fromArray(t.a); const d = b.clone().sub(a), L = d.length(); q.setFromUnitVectors(Y, d.divideScalar(L)); M.compose(a.add(b).multiplyScalar(0.5), q, esc.set((t.r0 + t.r1) / 2, L, (t.r0 + t.r1) / 2)); im.setMatrixAt(i, M); });
-      im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; this.escena.add(im); return im;
+      im.computeBoundingSphere(); im.castShadow = !MOVIL; im.receiveShadow = true; this.escena.add(im); return im;
     };
+    let estilo;
     this.puestos = puestos;
-    this.mPostes = tubos(concreto, '#8b877c', 18, 0.92);
-    this.mCrucetas = tubos(madera, '#4a3a28', 8, 0.9);
-    this.mCables = tubos(cables.map(([de, a]) => ({ de, a, r0: 0.011, r1: 0.011 })), '#141414', 4, 0.6);
+    estilo = ['#8b877c', MOVIL ? 8 : 18, 0.92]; this.mPostes = tubos(concreto);
+    estilo = ['#4a3a28', MOVIL ? 5 : 8, 0.9]; this.mCrucetas = tubos(madera);
+    estilo = ['#141414', 3, 0.6]; this.mCables = tubos(cables.map(([de, a]) => ({ de, a, r0: 0.011, r1: 0.011 })));
   }
 
   // ropa tendida en los patios
@@ -229,6 +235,7 @@ export class Calle {
 
   actualizar(cam, t) {
     this.uT.value = t;
+    for (const [lista, alc] of [[this.mPostes, MOVIL ? 250 : 900], [this.mCrucetas, MOVIL ? 180 : 600], [this.mCables, MOVIL ? 120 : 450]]) for (const m of lista) m.visible = cam.position.y < alc && Math.hypot(m.boundingSphere.center.x - cam.position.x, m.boundingSphere.center.z - cam.position.z) < alc + 140;
     const lejos = cam.position.y > 130 || Math.hypot(cam.position.x - this.zx, cam.position.z - this.zz) > this.R + 150;
     this.grupo.visible = !lejos; this.ropas.visible = cam.position.y < 350; this.mCuerdas.visible = this.ropas.visible;
     if (lejos) return;

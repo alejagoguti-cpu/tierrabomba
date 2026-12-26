@@ -2,6 +2,7 @@ import { MOVIL, soltar } from './movil.js';
 import * as THREE from 'three';
 import { G, alturaEn } from './geo.js';
 import { PBR_GLSL, unifPBR } from './pbr.js';
+import { manchasPasto } from './colegio.js';
 
 // Relieve en piezas de 2048 px (~2,4 km). Cada pieza lleva su imagen satelital: miniatura (1024) siempre,
 // 2048 solo cuando la camara esta cerca, para no pasar de la memoria de video.
@@ -33,7 +34,7 @@ export class Terreno {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
     mat.customProgramCacheKey = () => 'terreno-pbr';
     mat.onBeforeCompile = (sh) => {
-      unifPBR(sh);
+      unifPBR(sh); sh.uniforms.uMatas = { value: manchasPasto().map(([x, z, r]) => new THREE.Vector3(x, z, r)) };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
 varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;`)
@@ -41,7 +42,7 @@ varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;`)
 vWXZ = position.xz; vAlt = position.y; vNy = normal.y; vDst = length(mvPosition.xyz);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;
+varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy; uniform vec3 uMatas[8];
 ${PBR_GLSL}
 float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -92,7 +93,23 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
           }
           // en el corregimiento el suelo es arena de coral, casi blanca
           float blanca = step(-1450.0, vWXZ.x) * step(vWXZ.x, -450.0) * step(-4900.0, vWXZ.y) * step(vWXZ.y, -3900.0) * (1.0 - verde);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.43, 0.31) * clamp(pow(lumOf(pC(25, vWXZ * 0.4)) / uLumA[25], 0.8), 0.6, 1.4) * (0.82 + 0.3 * vnT(vWXZ * 0.21)), blanca * 0.82);
+          if (blanca > 0.01) {
+            // tierra del corregimiento: grava fotografiada en dos escalas, huellas, polvo y piedritas
+            vec2 t1 = vWXZ * 0.42, t2 = mat2(0.8, -0.6, 0.6, 0.8) * vWXZ * 0.093;
+            vec3 g1 = pC(27, t1), g2 = pC(27, t2);
+            float lg = lumOf(g1) / uLumA[27], lg2 = lumOf(g2) / uLumA[27];
+            vec3 tierra = vec3(0.30, 0.228, 0.148) * clamp(pow(lg, 1.15), 0.4, 1.8) * clamp(pow(lg2, 0.7), 0.7, 1.3);
+            tierra *= 0.86 + 0.28 * vnT(vWXZ * 0.16 + 4.0);
+            tierra = mix(tierra, vec3(0.37, 0.305, 0.21), smoothstep(0.5, 0.75, vnT(vWXZ * 0.055)) * 0.5);
+            tierra *= 1.0 - 0.22 * smoothstep(0.62, 0.78, vnT(vWXZ * 0.33 + 17.0));
+            float piedra = smoothstep(0.80, 0.92, vnT(mat2(0.6, -0.8, 0.8, 0.6) * vWXZ * 13.0)) * (1.0 - smoothstep(4.0, 14.0, vDst));
+            tierra *= 1.0 - 0.35 * piedra;
+            diffuseColor.rgb = mix(diffuseColor.rgb, tierra, blanca);
+            nmT = mix(nmT, (pN(27, t1).xy * 2.0 - 1.0) * 1.3 * cerca, blanca);
+          }
+          float mata = 0.0;
+          for (int i = 0; i < 8; i++) { float d = length(vWXZ - uMatas[i].xy) / max(uMatas[i].z, 0.01) + (vnT(vWXZ * 3.1) - 0.5) * 1.1 + (vnT(vWXZ * 9.0) - 0.5) * 0.5; mata = max(mata, 1.0 - smoothstep(0.55, 1.15, d)); }
+          if (mata > 0.01) { float lh = lumOf(pC(10, vWXZ * 1.3)) / uLumA[10]; vec3 verdeM = mix(vec3(0.035, 0.055, 0.016), vec3(0.095, 0.10, 0.038), vnT(vWXZ * 4.0)) * clamp(lh, 0.45, 1.8); diffuseColor.rgb = mix(diffuseColor.rgb, verdeM, 0.6 * mata * smoothstep(0.42, 0.72, vnT(vWXZ * 14.0) * 0.55 + vnT(vWXZ * 4.5) * 0.45)); }
           float m2 = vnT(vWXZ * 0.13 + 3.0) * 0.68 + vnT(vWXZ * 0.75) * 0.32 - (lA - 1.0) * 0.045;
           float orilla = smoothstep(0.70, 0.80, m2) * kc, charco = smoothstep(0.795, 0.815, m2) * kc;
           diffuseColor.rgb *= 1.0 - 0.4 * orilla;

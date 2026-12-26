@@ -12,6 +12,7 @@ import { Calle } from './calle.js';
 import { cargarFuertes } from './fuerte.js';
 import { Cano, ocupaCano } from './cano.js';
 import { Pueblo, ocupaPueblo, obrasPueblo } from './pueblo.js';
+import { estudiantes } from './colegio.js';
 import { separar } from './separar.js';
 import { cargarCiudad } from './ciudad.js';
 import { preparar, construir, enSitio, SITIOS } from './equip.js';
@@ -48,11 +49,11 @@ async function iniciar() {
   await cargarPBR();
   const canvas = $('#c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.6 : 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.3 : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = !MOVIL; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const escena = new THREE.Scene();
   // acabado de Unicentro (sombra en rincones, resplandor, revelado fílmico y nitidez), solo a pie
@@ -77,7 +78,7 @@ async function iniciar() {
   const sunV = new THREE.Vector3();
   const mundo = { hora: +(q.get('h') || 9.5), dia: new Date(Date.UTC(2026, 11, 26)) };
   // cielo fotográfico con nubes (Poly Haven): es el fondo y también la luz que llega de todos lados
-  const fondo = await new RGBELoader().setDataType(THREE.FloatType).loadAsync('g/cielo/nubes.hdr');
+  const fondo = await new RGBELoader().setDataType(THREE.FloatType).loadAsync('g/cielo/nublado.hdr');
   fondo.mapping = THREE.EquirectangularReflectionMapping;
   const tope = fondo.clone(); tope.image = { width: fondo.image.width, height: fondo.image.height, data: fondo.image.data.map(v => Math.min(v, 6)) }; tope.needsUpdate = true;   // el disco del sol lo pone la luz direccional
   escena.environment = pm.fromEquirectangular(tope).texture; tope.dispose();
@@ -88,13 +89,13 @@ async function iniciar() {
     // azimut desde el norte hacia el este; +x este, -z norte
     sunV.set(Math.sin(s.az) * Math.cos(s.el), Math.sin(s.el), -Math.cos(s.az) * Math.cos(s.el));
     const el = Math.max(s.el, -0.1), dia = Math.min(1, Math.max(0, (Math.sin(el) + 0.06) / 0.5));
-    luzSol.intensity = 2.7 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.45 + (1 - dia) * 0.45, 0.62 + dia * 0.3);
-    hemi.intensity = 0.04 + 0.08 * dia;
+    luzSol.intensity = 1.7 * Math.pow(dia, 0.8); luzSol.color.setHSL(0.09, 0.45 + (1 - dia) * 0.45, 0.62 + dia * 0.3);
+    hemi.intensity = 0.1 + 0.35 * dia;
     const giro = 0.595 - Math.atan2(sunV.z, sunV.x);              // el sol de la foto queda donde va el de verdad
     escena.backgroundRotation.set(0, giro, 0); escena.environmentRotation.set(0, giro, 0);
     escena.backgroundIntensity = 0.12 + 0.95 * dia; escena.environmentIntensity = 0.14 + 0.98 * dia;
-    escena.fog.color.setRGB(0.52 * dia + 0.02, 0.57 * dia + 0.03, 0.63 * dia + 0.05);
-    renderer.toneMappingExposure = 0.42 + 0.27 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
+    escena.fog.color.setRGB(0.60 * dia + 0.02, 0.64 * dia + 0.03, 0.68 * dia + 0.05);
+    renderer.toneMappingExposure = 0.30 + 0.20 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
   }
   ponerSol();
 
@@ -131,6 +132,10 @@ async function iniciar() {
   const calle = new Calle(escena, casas, viasD);
   vias.andenes(calle.zx, calle.zz, calle.R);
   const vida = new Vida(escena, casas, viasD);
+  for (const e of estudiantes()) vida.agregar(...e);
+  // niños jugando en las canchas y gente en el muelle
+  [[-1045, -4772], [-1036, -4765], [-1031, -4770], [-1050, -4763], [-1072, -4753], [-1067, -4748], [-1076, -4747]].forEach(([x, z], i) => vida.agregar(x, z, i % 2 ? 'Female_Child_01' : 'Male_Child_02', i * 1.7, false));
+  [[-857, -4554, 'Male_Adult_04'], [-852, -4553, 'Female_Adult_07'], [-830, -4562.5, 'Male_Adult_18'], [-805, -4566.3, 'Female_Adult_14']].forEach(([x, z, m], i) => vida.agregar(x, z, m, i * 2.1, false));
   const monte = sembrarMonte(casas, viasD, (x, z) => enPunta(x, z) || fuertes.contiene(x, z) || ocupaCano(x, z) || ocupaPueblo(x, z));
   const todosArb = monte.concat(arbPunta.filter(a => alturaEn(a[0], a[1]) > 0.7 && !ocupaPueblo(a[0], a[1]) && !enSitio(a[0], a[1])));
   arboles.agregar(MOVIL ? todosArb.filter((_, i) => i % 2 === 0) : todosArb);
@@ -175,6 +180,7 @@ async function iniciar() {
 
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ajustar(); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 
+  const ultimaSombra = new THREE.Vector3(1e9, 0, 0); let cuentaSombra = 0;
   let t0 = performance.now(), tt = 0, ya = false, ojo = 1;
   function cuadro(dtForzado) {
     const t1 = performance.now(); const dt = dtForzado ?? Math.min(0.1, (t1 - t0) / 1000); t0 = t1; tt += dt;
@@ -182,7 +188,9 @@ async function iniciar() {
     const enCasa = ctl.modo === 'caminar' && interiores.suelo(cam.position.x, cam.position.z) !== null;
     if (ctl.modo === 'caminar') interiores.actualizar(cam.position.x, cam.position.z, dt);
     ojo += ((enCasa ? 1.75 : 1) - ojo) * Math.min(1, dt * 2.5);      // el ojo se acostumbra a la penumbra
-    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam); verSitios(cam); fuertes.actualizar(cam); cano.actualizar(cam); lanchas.actualizar(tt, cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
+    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam, ctl.modo === 'caminar'); verSitios(cam); fuertes.actualizar(cam); cano.actualizar(cam); lanchas.actualizar(tt, cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
+    // en el celular las sombras se recalculan solo cuando la cámara se ha movido
+    if (MOVIL && (cam.position.distanceTo(ultimaSombra) > Math.max(4, cam.position.y * 0.05) || ++cuentaSombra > 40)) { renderer.shadowMap.needsUpdate = true; ultimaSombra.copy(cam.position); cuentaSombra = 0; }
     pintar();
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, fuertes.suelo(cam.position.x, cam.position.z) ?? alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }

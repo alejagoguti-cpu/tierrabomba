@@ -63,3 +63,4 @@ Probar en local: `python3 -m http.server 8000` desde esta carpeta.
 - Techos calcados casa por casa sobre World Imagery (Esri), solo como referencia de posición, tamaño y color; no se publica la imagen.
 - Corteza: Poly Haven bark_brown_02 (CC0).
 - Silueta de Cartagena: huellas aproximadas y alturas estimadas.
+- Cielo: Poly Haven kloofendal_overcast_puresky; suelo: gravel_ground_01 (CC0).

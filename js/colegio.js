@@ -9,6 +9,11 @@ export const FOTO = { ancho: 700, alto: 465, f: 750, cx: 350, horizonte: 276, oj
 export const SITIO = { x: -1025.7, z: -4737.8, giro: 0.414, fondo: 36 };
 const F = [-Math.sin(SITIO.giro), -Math.cos(SITIO.giro)], R = [-F[1], F[0]];
 export const camaraFoto = () => { const x = SITIO.x - F[0] * SITIO.fondo, z = SITIO.z - F[1] * SITIO.fondo; return { x, z, y: Math.max(alturaEn(SITIO.x, SITIO.z), 0.5) + FOTO.ojo, F }; };
+// (x, profundidad) de la cámara de la foto → mundo
+const enMundo = (px, py) => { const z = FOTO.ojo * FOTO.f / (py - FOTO.horizonte), x = z * (px - FOTO.cx) / FOTO.f, cx = SITIO.x - F[0] * SITIO.fondo, cz = SITIO.z - F[1] * SITIO.fondo; return [cx + R[0] * x + F[0] * z, cz + R[1] * x + F[1] * z, z]; };
+export const manchasPasto = () => [[505, 411, 30], [580, 454, 44], [645, 427, 34], [662, 447, 44], [606, 365, 16], [598, 383, 13], [175, 353, 13], [210, 351, 10]].map(([px, py, ancho]) => { const [x, z, d] = enMundo(px, py); return [x, z, d * ancho / FOTO.f]; });
+// los estudiantes, donde están parados en la foto
+export const estudiantes = () => [[24, 332], [34, 330], [47, 333], [75, 329], [121, 331], [200, 340], [207, 327], [214, 326], [375, 330], [465, 323], [548, 336], [607, 342], [617, 340], [630, 343], [645, 341], [652, 344], [663, 340]].map(([px, py], i) => { const [x, z] = enMundo(px, py); return [x, z, [5, 7, 13].includes(i) || i > 10 ? 'Female_Child_01' : 'Male_Child_02', SITIO.giro + (i * 2.39) % 6.28, true]; });
 export const PLANTA = { x: SITIO.x, z: SITIO.z, a: SITIO.giro, w: 34, d: 24 };
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
@@ -157,11 +162,12 @@ export function construirColegio(escena) {
   linea(calle, [642, 138], [642, 155], 0.28, m('#7d8286', 0.5, 0.6), 0.2);
   linea(plano([560, 27], [650, 27]), [624, 318], [617, 158], 0.09, palo, 0);
   for (const [a, b] of [[[619, 62], [700, 20]], [[655, 52], [700, 40]], [[622, 90], [560, 150]], [[642, 135], [700, 190]]]) linea(calle, a, b, 0.012, negro, 0);
-  // matas de pasto donde salen en la foto (puntos sobre el suelo)
-  const pasto = m('#566b33', 0.95), rp = azar(77);
-  for (const [px, py, n] of [[505, 411, 70], [580, 454, 110], [645, 427, 70], [662, 447, 100], [606, 365, 30], [598, 383, 25], [175, 353, 18], [210, 351, 14]]) {
-    const z = FOTO.ojo * FOTO.f / (py - FOTO.horizonte), x = z * (px - FOTO.cx) / FOTO.f, ancho = z * 30 / FOTO.f;
-    for (let i = 0; i < n * 4; i++) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07 + rp() * 0.08, 3), pasto), a = rp() * 6.28, d = Math.sqrt(rp()) * ancho; h.position.copy(mundo(x + Math.cos(a) * d * 1.6, z + Math.sin(a) * d * 0.8, 0.04)); h.rotation.set((rp() - 0.5) * 1.4, rp() * 6, (rp() - 0.5) * 1.4); grupo.add(h); }
+  // hojitas sueltas sobre las manchas de pasto que pinta el terreno (no son alfombras encima)
+  const hojas = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'), r = azar(4); for (let i = 0; i < 46; i++) { const x = 10 + r() * 108, h = 14 + r() * 46; g.strokeStyle = `hsl(${62 + r() * 34},${28 + r() * 24}%,${22 + r() * 24}%)`; g.lineWidth = 1 + r() * 2; g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + (r() - 0.5) * 16, 64 - h * 0.6, x + (r() - 0.5) * 36, 64 - h); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const pasto = m('#ffffff', 0.95, 0, { map: hojas, alphaTest: 0.35 }), rp = azar(77), carta = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  for (const [cx, cz, radio] of manchasPasto()) for (let i = 0; i < radio * 80; i++) {
+    const a = rp() * 6.28, d = Math.pow(rp(), 0.8) * radio * 1.15, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = new THREE.Mesh(carta, pasto);
+    h.position.set(x, y0 - 0.005, z); h.rotation.y = rp() * 3.14; h.scale.set(0.1 + rp() * 0.2, 0.05 + rp() * 0.13, 1); h.receiveShadow = true; grupo.add(h);
   }
   return muros;
 }

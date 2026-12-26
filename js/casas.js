@@ -279,30 +279,51 @@ export class Casas {
     this.triangulos = tris;
   }
 
-  // caja con dos aguas, del color visto desde el aire: lo que se ve de lejos en el celular
+  // lo que define a cada casa: lo usan la versión cercana y la lejana, para que no cambie al acercarse
+  rasgos(c) {
+    const seed = c.i + 1;
+    const piso = Math.max(Math.max(...c.pts.map(([x, z]) => alturaEn(x, z))), 0.3) + 0.22;
+    const dosPisos = !c.tipo && c.tec !== 'x' && (c.tec ? c.pisos === 2 || (c.ar > 70 && rnd(seed, 2) < 0.16) : c.ar > 58 && rnd(seed, 2) < 0.4);
+    const alto = c.tipo === 'iglesia' ? 4.6 : c.tipo === 'aula' ? (c.pisos === 2 ? 5.6 : 3.2) : (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
+    const pt = pintura(seed), sPint = c.tipo === 'aula' && c.pisos === 2 ? 0.05 : rnd(seed, 4);   // el colegio es de bloque a la vista
+    const apag = (v, g) => g + (v - g) * 0.56, gris = (pt[0] + pt[1] + pt[2]) / 3, vr = 0.86 + 0.14 * rnd(seed, 5);
+    let paint = [srgb2lin(apag(pt[0], gris) * vr), srgb2lin(apag(pt[1], gris) * vr), srgb2lin(apag(pt[2], gris) * vr)];
+    if (c.tipo) paint = c.color || (c.tipo === 'iglesia' ? [0.78, 0.72, 0.56] : [0.74, 0.73, 0.68]);
+    const rect = orientada(c.pts), llenado = c.ar / Math.max(4 * rect.hu * rect.hv, 1);
+    const hastial = c.tec ? rect.hv > 1.1 : llenado > 0.8 && c.ar < 240 && rect.hv > 1.6;
+    return { seed, piso, dosPisos, alto, paint, sPint, rect, hastial, tono: { g: 2, z: 3, w: 4, r: 5, a: 6, v: 7, m: 8 }[c.tec] || 1 };
+  }
+
+  // la misma casa con menos piezas: lo que se ve de lejos en el celular
   sencilla(c, A) {
-    const seed = c.i + 1, r = orientada(c.pts), { ex, ez, hu, hv, cx, cz } = r;
-    const piso = Math.max(...c.pts.map(([x, z]) => alturaEn(x, z)), 0.3) + 0.22, h = c.pisos === 2 ? 5.35 : 2.6, o = 0.3;
+    const desde = A.pos.length, { seed, piso, alto, paint, sPint, rect, hastial, tono } = this.rasgos(c), { ex, ez, hu, hv, cx, cz } = rect;
     const pt = (u, v, y) => [cx + ex[0] * u + ez[0] * v, y, cz + ex[1] * u + ez[1] * v];
-    const pintado = pintura(seed), paint = c.color || [0, 1, 2].map(k => srgb2lin(pintado[k] * 0.7 + 0.15));
-    for (const [a, b, n] of [[[-1, -1], [1, -1], [-ez[0], 0, -ez[1]]], [[1, -1], [1, 1], [ex[0], 0, ex[1]]], [[1, 1], [-1, 1], [ez[0], 0, ez[1]]], [[-1, 1], [-1, -1], [-ex[0], 0, -ex[1]]]]) {
-      const L = Math.hypot((b[0] - a[0]) * hu, (b[1] - a[1]) * hv), w = [L, rnd(seed, 4), h, K.MURO];
-      const y0 = Math.min(piso - 0.5, alturaMalla(...[0, 2].map(k => pt(a[0] * hu, a[1] * hv, 0)[k])) - 1.5), y1 = Math.min(piso - 0.5, alturaMalla(...[0, 2].map(k => pt(b[0] * hu, b[1] * hv, 0)[k])) - 1.5);
-      A.quad(pt(a[0] * hu, a[1] * hv, y0), pt(b[0] * hu, b[1] * hv, y1), pt(b[0] * hu, b[1] * hv, piso + h), pt(a[0] * hu, a[1] * hv, piso + h), n, [0, y0 - piso], [L, y1 - piso], [L, h], [0, h], paint, w);
-      const huecos = Math.max(1, Math.floor(2 * L / 2.8)), puerta = Math.floor(rnd(seed, 8) * huecos);
-      for (let k = 0; k < huecos; k++) {
-        const t = (k + 0.5) / huecos, medio = 0.5 / Math.max(2 * L, 1), y0 = k === puerta ? 0 : 0.95, y1 = k === puerta ? 2.1 : 2.05;
-        const en = (s, y) => pt((a[0] + (b[0] - a[0]) * s) * hu + n[0] * 0 , (a[1] + (b[1] - a[1]) * s) * hv, piso + y);
-        const q = [en(t - medio, y0), en(t + medio, y0), en(t + medio, y1), en(t - medio, y1)].map(p => [p[0] + n[0] * 0.04, p[1], p[2] + n[2] * 0.04]);
-        A.quad(...q, n, [0, 0], [1, 0], [1, 1], [0, 1], [0.035, 0.03, 0.028], [1, 0.2, 1, K.CUMBRERA]);
+    const lados = [[[-1, -1], [1, -1], [-ez[0], 0, -ez[1]]], [[1, -1], [1, 1], [ex[0], 0, ex[1]]], [[1, 1], [-1, 1], [ez[0], 0, ez[1]]], [[-1, 1], [-1, -1], [-ex[0], 0, -ex[1]]]];
+    const zocalo = rnd(seed, 70) < 0.62 && !c.tipo ? [[0.36, 0.07, 0.04], [0.03, 0.09, 0.24], [0.05, 0.17, 0.09], [0.14, 0.13, 0.12], [0.45, 0.22, 0.04]][Math.floor(rnd(seed, 71) * 5)] : null, zh = 0.5 + rnd(seed, 72) * 0.5;
+    for (const [a, b, n] of lados) {
+      const L = Math.hypot((b[0] - a[0]) * hu, (b[1] - a[1]) * hv), w = [L, sPint, alto, K.MURO];
+      const en = (s, y, sale = 0) => { const p = pt((a[0] + (b[0] - a[0]) * s) * hu, (a[1] + (b[1] - a[1]) * s) * hv, y); return [p[0] + n[0] * sale, p[1], p[2] + n[2] * sale]; };
+      const y0 = Math.min(piso - 0.5, alturaMalla(...[0, 2].map(k => en(0, 0)[k])) - 1.5), y1 = Math.min(piso - 0.5, alturaMalla(...[0, 2].map(k => en(1, 0)[k])) - 1.5);
+      A.quad(en(0, y0), en(1, y1), en(1, piso + alto), en(0, piso + alto), n, [0, y0 - piso], [L, y1 - piso], [L, alto], [0, alto], paint, w);
+      if (zocalo) A.quad(en(0, y0, 0.035), en(1, y1, 0.035), en(1, piso + zh, 0.035), en(0, piso + zh, 0.035), n, [0, 0], [L, 0], [L, zh], [0, zh], zocalo, w);
+      const huecos = Math.max(1, Math.floor((L - 0.5) / 2.4)), puerta = Math.floor(rnd(seed, 8) * huecos), medio = 0.5 / Math.max(L, 1);
+      if (L > 1.9) for (let k = 0; k < huecos; k++) {
+        const t = (k + 0.5) / huecos, v0 = k === puerta ? 0 : 0.95, v1 = k === puerta ? 2.12 : 2.1;
+        A.quad(en(t - medio, piso + v0, 0.05), en(t + medio, piso + v0, 0.05), en(t + medio, piso + v1, 0.05), en(t - medio, piso + v1, 0.05), n, [0, 0], [1, 0], [1, 1], [0, 1], [0.035, 0.03, 0.028], [1, 0.2, 1, K.CUMBRERA]);
       }
     }
-    if (c.tec === 'x') return;
-    const inf = [1, rnd(seed, 1), { g: 2, z: 3, w: 4, r: 5, a: 6, v: 7, m: 8 }[c.tec] || 2, K.ZINC], alto = piso + h + hv * 0.25 + 0.05;
-    for (const s of [-1, 1]) {
-      const nl = Math.hypot(0.25, 1), n = [ez[0] * s * 0.25 / nl, 1 / nl, ez[1] * s * 0.25 / nl];
-      A.quad(pt(-hu - o, 0, alto), pt(hu + o, 0, alto), pt(hu + o, s * (hv + o), piso + h - 0.02), pt(-hu - o, s * (hv + o), piso + h - 0.02), n, [0, 0], [2 * hu, 0], [2 * hu, hv], [0, hv], [1, 1, 1], inf);
+    if (c.tec !== 'x') {
+      const inf = [1, rnd(seed, 1), tono, K.ZINC], o = c.tec ? 0.22 : 0.3 + rnd(seed, 42) * 0.25;
+      if (hastial) {
+        const slope = 0.24 + rnd(seed, 41) * 0.07, ridge = piso + alto + hv * slope + 0.04, ye = ridge - slope * (hv + o);
+        for (const s of [-1, 1]) {
+          const nl = Math.hypot(slope, 1), n = [ez[0] * s * slope / nl, 1 / nl, ez[1] * s * slope / nl];
+          A.quad(pt(-hu - o, 0, ridge), pt(hu + o, 0, ridge), pt(hu + o, s * (hv + o), ye), pt(-hu - o, s * (hv + o), ye), n, [0, 0], [2 * hu, 0], [2 * hu, hv], [0, hv], [1, 1, 1], inf);
+          A.tri(pt(s * hu, -hv, piso + alto), pt(s * hu, hv, piso + alto), pt(s * hu, 0, piso + alto + hv * slope), [ex[0] * s, 0, ex[1] * s], [0, alto], [hv * 2, alto], [hv, alto + hv * slope], paint, [hv * 2, sPint, alto, K.MURO]);
+        }
+      } else A.quad(pt(-hu - 0.15, -hv - 0.15, piso + alto + 0.1), pt(hu + 0.15, -hv - 0.15, piso + alto + 0.1), pt(hu + 0.15, hv + 0.15, piso + alto + 0.05), pt(-hu - 0.15, hv + 0.15, piso + alto + 0.05), [0, 1, 0], [0, 0], [2 * hu, 0], [2 * hu, 2 * hv], [0, 2 * hv], [1, 1, 1], inf);
     }
+    this.vencer(c, A, desde, seed);
   }
 
   malla(ac) {
@@ -311,10 +332,10 @@ export class Casas {
   }
 
   // arma el detalle de los cuadros cercanos (uno por cuadro de imagen) y suelta los que quedan lejos
-  actualizar(cam) {
-    let hecho = false;
+  actualizar(cam, aPie = true) {
+    let hecho = false; const quieto = MOVIL && !aPie;
     for (const q of this.cuadros) {
-      const d = Math.hypot(q.x - cam.position.x, cam.position.y, q.z - cam.position.z);
+      const d = quieto ? 1e9 : Math.hypot(q.x - cam.position.x, cam.position.y, q.z - cam.position.z);
       if (d < (MOVIL ? 115 : 150) && !q.cerca && !hecho) {
         const ac = new Acum(); ac.detalle = !MOVIL;
         for (const c of q.lista) { const int = c.int, sobre = c.sobre; c.sobre = []; this.construir(c, ac); if (int) { c.int = int; c.sobre = sobre; } }

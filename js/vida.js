@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { alturaEn } from './geo.js';
 import { SITIOS } from './equip.js';
+import { MOVIL } from './movil.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const ADULTOS = ['Male_Adult_04', 'Male_Adult_12', 'Male_Adult_18', 'Female_Adult_01', 'Female_Adult_07', 'Female_Adult_08', 'Female_Adult_14'];
@@ -26,6 +27,30 @@ export class Vida {
       g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material.alphaTest) o.material.transparent = false; o.material.metalness = 0; } });
       this.modelos[n] = g;
     })).catch(e => console.error('gente', e));
+  }
+
+  agregar(x, z, mod, giro = 0, uniforme = false) { this.sitios.push({ x, z, mod, giro, uniforme, anda: false, fijo: true, s: this.sitios.length + 3 }); }
+
+  // camisa blanca y falda o pantalón oscuro, pintados por altura sobre el cuerpo del modelo
+  uniformar(cuerpo, mod) {
+    this.unis = this.unis || new Map();
+    cuerpo.traverse(o => {
+      if (!o.isMesh || o.material.name !== 'body') return;
+      let mm = this.unis.get(mod);
+      if (!mm) {
+        o.geometry.computeBoundingBox(); const alto = o.geometry.boundingBox.max.z, piernas = /Male/.test(mod) && !/Female/.test(mod) ? 0.06 : 0.3;
+        mm = o.material.clone(); mm.customProgramCacheKey = () => 'uniforme-' + mod;
+        mm.onBeforeCompile = (sh) => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <map_fragment>', `#include <map_fragment>
+          { float h = vB.z / ${alto.toFixed(1)}, l = 0.55 + 1.2 * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+            if (h > 0.52 && h < 0.79 && abs(vB.x) < ${(alto * 0.17).toFixed(1)}) diffuseColor.rgb = vec3(0.62, 0.62, 0.60) * clamp(l, 0.7, 1.15);
+            else if (h > ${piernas.toFixed(2)} && h <= 0.52 && abs(vB.x) < ${(alto * 0.16).toFixed(1)}) diffuseColor.rgb = vec3(0.045, 0.02, 0.05) * clamp(l, 0.6, 1.4); }`);
+        };
+        this.unis.set(mod, mm);
+      }
+      o.material = mm;
+    });
   }
 
   libre(x, z) { return alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + 0.4, z, null) && !this.casas.ocupado(x - 0.4, z, null) && !this.casas.ocupado(x, z + 0.4, null) && !this.casas.ocupado(x, z - 0.4, null); }
@@ -65,6 +90,7 @@ export class Vida {
   crear(p) {
     const g = this.modelos[p.mod], persona = /Adult|Child/.test(p.mod), raiz = new THREE.Group(), cuerpo = clone(g.scene);
     raiz.add(cuerpo); this.escena.add(raiz);
+    if (p.uniforme) { this.uniformar(cuerpo, p.mod); raiz.scale.setScalar(1.1); }
     const a = { p, raiz, x: p.x, z: p.z, giro: p.giro, fase: azar(p.s, 9) * 9, persona };
     if (persona) {
       a.mez = new THREE.AnimationMixer(cuerpo);
@@ -124,10 +150,10 @@ export class Vida {
     if (this.t <= 0) {
       this.t = 0.5;
       const cerca = [];
-      if (ver) for (const p of this.sitios) { const d = Math.hypot(p.x - x, p.z - z); if (d < 55) cerca.push([d, p]); }
+      if (ver) for (const p of this.sitios) { const d = Math.hypot(p.x - x, p.z - z); if (d < (p.fijo ? 90 : 55)) cerca.push([d, p]); }
       cerca.sort((a, b) => a[0] - b[0]);
       let gente = 0, bichos = 0; const quedan = new Set();
-      for (const [, p] of cerca) { const h = /Adult|Child/.test(p.mod); if (h ? gente++ < 16 : bichos++ < 26) quedan.add(p); }
+      for (const [, p] of cerca) { const h = /Adult|Child/.test(p.mod); if (p.fijo || (h ? gente++ < (MOVIL ? 8 : 16) : bichos++ < (MOVIL ? 10 : 26))) quedan.add(p); }
       for (const a of [...this.vivos.values()]) if (!quedan.has(a.p)) this.quitar(a);
       let nuevos = 0; for (const p of quedan) if (!this.vivos.has(p)) { this.crear(p); if (++nuevos > 8) break; }
     }

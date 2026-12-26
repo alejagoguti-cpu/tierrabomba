@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { alturaEn } from './geo.js';
 import { copa, materialHojas } from './arbol.js';
 import { construirColegio, PLANTA } from './colegio.js';
+import { fusionar } from './fusionar.js';
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
 const MUELLE = { a: [-856, -4558], b: [-787, -4569] }, BODEGA = { x: -879, z: -4550, a: -Math.PI / 2 };
@@ -23,7 +24,7 @@ export const ocupaPueblo = (x, z) => Math.hypot(x - PLANTA.x, z - PLANTA.z) < 21
 export class Pueblo {
   constructor(escena) {
     this.grupo = new THREE.Group(); escena.add(this.grupo); this.muros = [];
-    this.piedras(); this.muelle(); this.bodega(); this.matorral(); this.campo(); this.pasarela(); this.barcos(); this.canchas(); this.colegio(); this.bienvenida();
+    this.piedras(); this.muelle(); this.bodega(); this.matorral(); this.campo(); this.pasarela(); this.barcos(); this.canchas(); this.colegio(); this.bienvenida(); fusionar(this.grupo);
   }
   suelo(x, z) {
     const { a, b } = MUELLE, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), u = ((x - a[0]) * dx + (z - a[1]) * dz) / L, o = ((x - a[0]) * -dz + (z - a[1]) * dx) / L;
