@@ -13,6 +13,11 @@ SETS = [
     'concrete_pavement', 'gravel_road',                                                                                           # 6-7 vias
     'coast_sand_01', 'dry_ground_01', 'forest_ground_05',                                                                         # 8-10 suelo
     'coral_fort_wall_01',                                                                                                         # 11 fuerte
+    'worn_mossy_plasterwall', 'worn_plaster_wall', 'damaged_plaster',                                                             # 12-14 muros deteriorados
+    'rusty_corrugated_iron', 'worn_corrugated_iron', 'rusty_metal_sheet',                                                         # 15-17 zinc y lata
+    'brown_mud_rocks_01', 'brown_mud_03', 'brown_mud_leaves_01',                                                                  # 18-20 barro
+    'damaged_concrete_floor', 'weathered_peeling_timber',                                                                         # 21-22
+    'sandy_gravel_02', 'brick_wall_006', 'gravelly_sand',                                                                        # 23-25 arena y ladrillo
 ]
 N = 1024
 
@@ -27,10 +32,18 @@ def img(u, mode='RGB'):
 
 meta = {'sets': SETS, 'lum': []}
 for k in SETS:
+    hecho = os.path.join(OUT, f'{k}_c.webp')
+    if os.path.exists(hecho):
+        a = (np.asarray(Image.open(hecho).convert('RGB')).astype(np.float32) / 255) ** 2.2
+        meta['lum'].append(round(float((a @ np.array([0.2126, 0.7152, 0.0722], np.float32)).mean()), 4))
+        continue
     f = json.loads(get(f'https://api.polyhaven.com/files/{k}'))
     def url(key):
         return f[key]['1k']['jpg']['url']
     diff = img(url('Diffuse'))
+    if 'AO' in f:                                  # la sombra de las juntas y huecos va en el color
+        ao = (np.asarray(img(url('AO'), 'L')).astype(np.float32) / 255) ** 0.7
+        diff = Image.fromarray((np.asarray(diff) * ao[..., None]).astype(np.uint8))
     nor = np.asarray(img(url('nor_gl'))).copy()
     if 'Rough' in f:
         rough = np.asarray(img(url('Rough'), 'L'))

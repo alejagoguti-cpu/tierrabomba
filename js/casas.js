@@ -7,10 +7,9 @@ const mix32 = (n) => { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n
 const rnd = (seed, k) => mix32((Math.imul(seed + 1, 2654435761) + Math.imul(k + 7, 40503)) | 0);
 
 // colores de pintura de la costa (linear sRGB aproximado) y probabilidades
-const PINTURA = [
-  [0.86, 0.66, 0.30, 3], [0.90, 0.58, 0.34, 2], [0.42, 0.70, 0.80, 3], [0.55, 0.78, 0.64, 2], [0.88, 0.60, 0.62, 2],
-  [0.93, 0.82, 0.40, 3], [0.90, 0.88, 0.80, 6], [0.97, 0.96, 0.92, 5], [0.22, 0.58, 0.66, 2], [0.92, 0.52, 0.24, 2],
-  [0.68, 0.56, 0.78, 1], [0.60, 0.76, 0.34, 1], [0.78, 0.30, 0.26, 1], [0.35, 0.50, 0.72, 2],
+const PINTURA = [   // colores vivos como en las fotos de Bocachica
+  [0.56, 0.82, 0.30, 5], [0.93, 0.34, 0.56, 4], [0.14, 0.36, 0.78, 3], [0.36, 0.74, 0.70, 4], [0.95, 0.76, 0.18, 3],
+  [0.93, 0.92, 0.88, 4], [0.55, 0.78, 0.90, 3], [0.92, 0.56, 0.40, 2], [0.48, 0.74, 0.58, 3], [0.80, 0.28, 0.20, 1],
 ];
 const PESO = PINTURA.reduce((a, p) => a + p[3], 0);
 function pintura(seed) { let r = rnd(seed, 1) * PESO; for (const p of PINTURA) { r -= p[3]; if (r <= 0) return p; } return PINTURA[6]; }
@@ -73,33 +72,25 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
   vec3 base = diffuseColor.rgb; vec3 col = base;
   vec3 rf = texture2D(tRoof, vUvr).rgb; float hasR = step(0.0001, vUvr.x + vUvr.y);
   if (kind < 0.5) {
-    float H = vInfo.z;
-    int lyr = seed < 0.20 ? 2 : (seed < 0.62 ? 0 : 1);
-    vec2 tp = uv * (lyr == 2 ? 0.62 : 0.5) + vec2(seed * 7.0, seed * 3.0);
-    vec3 tc = pC(lyr, tp); vec3 tn = pN(lyr, tp);
+    float H = vInfo.z, L = vInfo.x;
+    int lyr = seed < 0.20 ? 2 : (seed < 0.36 ? 24 : (seed < 0.62 ? 12 : (seed < 0.86 ? 13 : 14)));
+    vec2 tp = uv * (lyr == 2 ? 0.6 : lyr == 24 ? 0.30 : lyr == 14 ? 0.36 : 0.42) + vec2(seed * 7.0, seed * 3.0);
+    vec3 tc = pC(lyr, tp), tn = pN(lyr, tp);
     float Ln = lumOf(tc) / uLumA[lyr];
-    if (lyr == 2) {
-      float row = uv.y / 0.19; float off = mod(floor(row), 2.0) * 0.2;
-      vec2 cell = vec2(floor((uv.x + off) / 0.39), floor(row));
-      float ly = fract(row), lx = fract((uv.x + off) / 0.39);
-      float mort = 1.0 - smoothstep(0.0, 0.05, min(min(ly, 1.0 - ly) * 0.19, min(lx, 1.0 - lx) * 0.39) - 0.006);
-      float tono = 0.80 + 0.36 * h21(cell + seed * 19.0);
-      col = clamp(tc * (0.36 / uLumA[2]), 0.0, 1.0) * tono;
-      col = mix(col, vec3(0.50, 0.49, 0.45) * (0.8 + 0.4 * fbm(uv * 11.0)), mort * (0.35 + 0.65 * aa));
-      nPert += B * ((ly - 0.5) * 0.0) + T * 0.0;
-    }
-    else col = base * clamp(pow(Ln, 0.9), 0.30, 1.9);
-    col = mix(base * (lyr == 2 ? 0.55 : 1.0), col, 0.35 + 0.65 * aa);
-    vec2 nm = (tn.xy * 2.0 - 1.0);
-    nPert += (T * nm.x + B * nm.y) * (lyr == 2 ? 0.95 : 0.7) * aa;
-    kR = clamp(tn.z * 1.15, 0.5, 1.0);
-    float damp = smoothstep(1.05, 0.0, uv.y) * (0.45 + 0.55 * fbm(vec2(uv.x * 1.8, uv.y * 5.0 + seed * 7.0)));
-    col = mix(col, vec3(0.20, 0.17, 0.12), clamp(damp * 0.70, 0.0, 0.8));
-    col = mix(col, vec3(0.13, 0.19, 0.08), smoothstep(0.62, 0.18, uv.y) * smoothstep(0.55, 0.8, fbm(uv * 3.0 + 2.0)) * 0.55);
-    float st = vn(vec2(uv.x * 5.5, uv.y * 0.35 + seed * 3.0)); float top = smoothstep(H - 1.2, H + 0.1, uv.y);
-    col *= 1.0 - 0.30 * st * top;
-    float plinto = smoothstep(0.42, 0.34, uv.y);
-    vec3 ct = pC(5, uv * 0.9); col = mix(col, ct * (0.20 / uLumA[5]), plinto * 0.92);
+    if (lyr == 2) col = vec3(0.30, 0.29, 0.27) * clamp(Ln, 0.4, 1.7);
+    else if (lyr == 24) col = tc * vec3(1.25, 1.05, 0.9);
+    else if (lyr == 14) col = mix(base * clamp(Ln, 0.45, 1.6), tc, max(0.2, smoothstep(0.03, 0.12, tc.r - tc.b)));
+    else col = base * clamp(pow(Ln, 0.95), 0.35, 1.6);
+    vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 1.25 * aa;
+    kR = clamp(tn.z * 1.1, 0.55, 1.0);
+    // moho, mugre y arena salpicada: la forma sale de otra foto, no de un dibujo
+    float manchas = 1.0 - smoothstep(0.35, 1.05, lumOf(pC(12, uv * 0.27 + seed * 5.0)) / uLumA[12]);
+    float humedad = max(smoothstep(1.4, 0.0, uv.y), smoothstep(H - 0.8, H, uv.y));
+    col = mix(col, col * vec3(0.34, 0.40, 0.22), clamp(manchas * (0.15 + 1.2 * humedad), 0.0, 0.85));
+    float barro = smoothstep(0.65, 0.0, uv.y + (manchas - 0.4) * 0.5);
+    col = mix(col, pC(25, uv * 0.6) * vec3(2.1, 2.0, 1.8), barro * 0.75);
+    // sombra en la base, bajo el alero y en las esquinas: sin esto el muro parece pegado
+    col *= mix(0.55, 1.0, smoothstep(-0.08, 0.35, uv.y)) * mix(1.0, 0.55, smoothstep(H - 0.5, H, uv.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.25, min(uv.x, L - uv.x)));
   } else if (kind < 1.5) {
     float prof = clamp(uv.x, 0.0, 1.0); vec3 tc = pC(0, uv * 1.3); col = base * mix(0.9, 0.38, prof) * clamp(lumOf(tc) / uLumA[0], 0.5, 1.6); kR = 0.95;
   } else if (kind < 2.5) {
@@ -118,39 +109,43 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
       col = mix(col, metal * (0.8 + 0.3 * fbm(p * 30.0)), m); kM = 0.4 * m; kR = mix(0.8, 0.5, m);
     } else if (stl == 1.0) {
       float ly = fract(p.y / 0.052); float lama = smoothstep(0.0, 0.18, ly) * (1.0 - smoothstep(0.78, 1.0, ly));
-      vec3 madera = vec3(0.34, 0.19, 0.09) * (0.75 + 0.5 * vn(vec2(p.x * 60.0, floor(p.y / 0.052) * 3.1)));
-      col = mix(col * 0.6, madera * (0.6 + 0.5 * ly), lama * aa + (1.0 - aa) * 0.7);
-      col = mix(col, vec3(0.30, 0.17, 0.08), 1.0 - smoothstep(0.03, 0.05, min(min(p.x, w - p.x), min(p.y, hh - p.y)))); kR = 0.7;
+      vec2 q = p * 0.75 + seed * 3.0; vec3 tc = pC(17, q), tn = pN(17, q);
+      col = tc * (0.6 + 0.7 * h21(vec2(seed, 29.0))); nPert += (T * (tn.x * 2.0 - 1.0) + B * (tn.y * 2.0 - 1.0)) * aa;
+      col *= mix(0.4, 1.0, smoothstep(0.0, 0.09, min(min(p.x, w - p.x), min(p.y, hh - p.y)))); kR = 0.6; kM = 0.25;
     } else {
       float mid = 1.0 - smoothstep(0.004, 0.012, abs(p.x - w * 0.5));
-      float cp = h21(vec2(seed, 23.0)); vec3 madera = (cp < 0.45 ? vec3(0.36, 0.20, 0.10) : cp < 0.7 ? vec3(0.16, 0.30, 0.20) : cp < 0.88 ? vec3(0.62, 0.58, 0.48) : vec3(0.45, 0.14, 0.10)) * (0.7 + 0.5 * vn(vec2(p.x * 8.0, p.y * 70.0)));
-      col = madera * (1.0 - 0.45 * mid) * (0.9 - 0.2 * step(abs(p.y - hh * 0.5), hh * 0.05)); kR = 0.75;
+      vec2 q = vec2(p.y, p.x) * 0.6 + seed * 5.0; vec3 tc = pC(22, q), tn = pN(22, q);
+      col = tc * (0.7 + 0.7 * h21(vec2(seed, 23.0))) * (1.0 - 0.6 * mid); nPert += (T * (tn.x * 2.0 - 1.0) + B * (tn.y * 2.0 - 1.0)) * aa;
+      col *= mix(0.45, 1.0, smoothstep(0.0, 0.07, min(min(p.x, w - p.x), min(p.y, hh - p.y)))); kR = 0.8;
     }
   } else if (kind < 3.5) {
-    col = base * (0.85 + 0.2 * fbm(uv * 25.0)); col = mix(col, vec3(0.3, 0.28, 0.24), smoothstep(0.7, 0.9, fbm(uv * 6.0)) * 0.5); kR = 0.8;
+    vec2 q = vec2(vWp.y, vWp.x + vWp.z) * 0.9; vec3 tc = pC(22, q);
+    col = mix(tc * 0.9, base * clamp(lumOf(tc) / uLumA[22], 0.3, 1.5) * 0.7, 0.45); kR = 0.85;
   } else if (kind < 4.5) {
     float w = vInfo.x, hh = vInfo.z; float tipo = floor(vInfo.y * 3.0); vec2 p = uv;
     vec3 c1 = mix(vec3(0.33, 0.18, 0.08), vec3(0.15, 0.30, 0.40), step(0.66, h21(vec2(seed, 41.0))));
-    if (tipo < 1.0) { float g = vn(vec2(p.x * 9.0, p.y * 90.0)); col = c1 * (0.65 + 0.5 * g); kR = 0.7; }
-    else if (tipo < 2.0) {
-      vec3 c2 = mix(vec3(0.10, 0.28, 0.20), vec3(0.45, 0.10, 0.08), step(0.5, h21(vec2(seed, 43.0))));
-      float rib = 0.5 + 0.5 * sin(p.x * 60.0);
-      col = c2 * (0.7 + 0.25 * rib) * (0.8 + 0.3 * fbm(p * 12.0)); col = mix(col, vec3(0.30, 0.17, 0.08), smoothstep(0.7, 0.9, fbm(p * 5.0 + 3.0)) * 0.6); kM = 0.35; kR = 0.55;
+    if (tipo < 2.0) {
+      int l = tipo < 1.0 ? 22 : 17;
+      vec2 q = (tipo < 1.0 ? vec2(p.y, p.x) : p) * 0.7 + seed * 9.0; vec3 tc = pC(l, q), tn = pN(l, q);
+      col = tc * (0.7 + 0.7 * h21(vec2(seed, 41.0))); nPert += (T * (tn.x * 2.0 - 1.0) + B * (tn.y * 2.0 - 1.0)) * aa;
+      col *= mix(0.45, 1.0, smoothstep(0.0, 0.5, p.y)); kR = clamp(tn.z, 0.4, 0.9); kM = tipo < 1.0 ? 0.0 : 0.3;
     } else {
       float bar = 1.0 - smoothstep(0.006, 0.011, abs(fract(p.x / 0.1) - 0.5) * 0.1);
       col = mix(vec3(0.02), vec3(0.06, 0.08, 0.07) * 1.8, bar); kM = 0.3 * bar; kR = 0.6;
     }
   } else if (kind < 10.5) {
-    vec2 tp = vec2(uv.x * 0.95, uv.y * 0.95) + seed * 5.0; vec3 tc = pC(3, tp); vec3 tn = pN(3, tp);
-    float Ln = lumOf(tc) / uLumA[3];
-    vec3 tint = base * clamp(Ln, 0.45, 1.6);
-    col = mix(tc * 0.9, tint, 0.62);
-    vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 1.0 * aa;
-    float oxi = smoothstep(0.58, 0.8, fbm(vec2(uv.x * 0.7, uv.y * 0.5) + seed * 13.0));
-    col = mix(col, vec3(0.40, 0.19, 0.09) * (0.6 + 0.6 * fbm(uv * 5.0)), oxi * 0.5);
-    float lap = 1.0 - smoothstep(0.0, 0.035, abs(fract(uv.y / 1.83)) * 1.83); col *= 1.0 - 0.30 * lap * aa;
-    kM = mix(0.7, 0.15, oxi); kR = mix(clamp(tn.z, 0.3, 0.7), 0.75, oxi);
-    if (hasR > 0.5) { col = rf * 0.95 * clamp(mix(1.0, Ln, 0.18), 0.7, 1.35); kM = 0.10; kR = 0.72; nPert *= 0.35; }
+    float edad = h21(vec2(seed, 3.0));
+    int l = edad < 0.66 ? 16 : (edad < 0.86 ? 17 : 15);
+    vec2 tp = uv * (l == 17 ? 0.7 : 0.55) + vec2(h21(vec2(seed, 5.0)), h21(vec2(seed, 6.0)));
+    vec3 tc = pC(l, tp), tn = pN(l, tp);
+    col = l == 16 ? mix(vec3(lumOf(tc)), tc, 0.55) * 1.6 : tc * (l == 15 ? 2.6 : 1.1);
+    col *= 0.7 + 0.55 * h21(vec2(seed, 9.0));
+    float manchas = 1.0 - smoothstep(0.4, 1.0, lumOf(pC(12, uv * 0.35 + seed * 8.0)) / uLumA[12]);
+    col = mix(col, pC(17, uv * 0.45 + seed) * vec3(0.75, 0.45, 0.3), manchas * 0.6);
+    col *= mix(0.55, 1.0, smoothstep(0.0, 0.12, uv.y));
+    vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 1.1 * aa;
+    if (vInfo.x > 0.5) nPert += T * cos(uv.x * 41.9) * 0.55 * aa;
+    kM = l == 16 ? 0.35 : 0.15; kR = clamp(tn.z * 1.05, 0.45, 0.95);
   } else if (kind < 11.5) {
     vec2 tp = uv * 0.85 + seed * 3.0; vec3 tc = pC(4, tp); vec3 tn = pN(4, tp);
     float Ln = lumOf(tc) / uLumA[4];
@@ -169,6 +164,11 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
   } else if (kind < 13.5) {
     vec3 tc = pC(5, uv * 2.0); col = base * clamp(lumOf(tc) / uLumA[5], 0.4, 1.6); kM = 0.15; kR = 0.7;
   } else { col = base * (0.85 + 0.2 * fbm(uv * 6.0)); kR = 0.4; }
+  // marcos, gradas, puertas y ventanas: mugre tomada de la foto de un muro con moho
+  if (kind > 0.5 && kind < 9.5 || kind > 13.5) {
+    vec2 q = vec2(vWp.x + vWp.z, vWp.y);
+    col *= clamp(pow(lumOf(pC(12, q * 0.6 + seed * 2.0)) / uLumA[12], 1.2), 0.35, 1.15);
+  }
   diffuseColor.rgb = col;
 }`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
@@ -180,6 +180,18 @@ normal = normalize(normal + nPert);`);
 }
 
 // ---------- construccion ----------
+// palo rollizo entre dos puntos
+function palo(A, a, b, r) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d), t = d.map(v => v / L);
+  let e = [t[2], 0, -t[0]]; const le = Math.hypot(...e) || 1; e = e.map(v => v / le);
+  const f = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]], col = [0.11, 0.075, 0.045], inf = [1, 0.4, 1, K.CUMBRERA];
+  for (let i = 0; i < 9; i++) {
+    const n = (k) => { const w = k / 9 * 6.2832; return [0, 1, 2].map(j => e[j] * Math.cos(w) + f[j] * Math.sin(w)); };
+    const n0 = n(i), n1 = n(i + 1), p = (o, m) => [o[0] + m[0] * r, o[1] + m[1] * r, o[2] + m[2] * r];
+    A.quad(p(a, n0), p(a, n1), p(b, n1), p(b, n0), n0, [0, 0], [0.2, 0], [0.2, L], [0, L], col, inf);
+  }
+}
+
 // bloque de concreto orientado (gradas de entrada)
 function caja(A, cx, cz, ux, uz, ancho, fondo, y0, y1, col) {
   const vx = -uz, vz = ux, inf = [1, 0.3, 1, K.CUMBRERA];
@@ -211,7 +223,7 @@ function dentro(pts, x, z) { let c = false; for (let i = 0, j = pts.length - 1; 
 export class Casas {
   constructor(escena, datos, vias) {
     this.escena = escena; this.lista = [];
-    this.roofTex = new THREE.TextureLoader().load('g/techos.webp'); this.roofTex.colorSpace = THREE.SRGBColorSpace; this.roofTex.flipY = false; this.roofTex.anisotropy = 8; this.roofTex.generateMipmaps = true; this.roofTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.roofTex = new THREE.Texture();
     this.material = materialCasas(this.roofTex);
     const m = G.meta, S = m.pieza * m.mpp;
     // normalizar huellas
@@ -220,7 +232,7 @@ export class Casas {
       for (let k = 0; k < d.p.length; k += 2) pts.push([d.p[k] / 10, d.p[k + 1] / 10]);
       if (area(pts) < 0) pts.reverse();
       if (Math.abs(area(pts)) < 6) continue;
-      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: d.at || null, int: null });
+      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: null, int: null, sobre: [] });
     }
     // indice espacial de huellas y de vias
     this.celda = 40; this.idx = new Map(); this.vp = new Map();
@@ -290,6 +302,20 @@ export class Casas {
     return [x0, z0];
   }
 
+  // la casa vencida: muros desplomados y alabeados, techo hundido en el medio
+  vencer(c, A, desde, sd) {
+    const x0 = (c.bb[0] + c.bb[1]) / 2, z0 = (c.bb[2] + c.bb[3]) / 2, rx = (c.bb[1] - c.bb[0]) / 2 + 0.5, rz = (c.bb[3] - c.bb[2]) / 2 + 0.5;
+    const base = Math.max(...c.pts.map(([x, z]) => alturaEn(x, z)), 0.3) + 0.22;
+    const a = rnd(sd, 90) * 6.283, incl = 0.016 + rnd(sd, 91) * 0.022, hundido = 0.04 + rnd(sd, 92) * 0.07;
+    for (let i = desde; i < A.pos.length; i += 3) {
+      const x = A.pos[i], y = A.pos[i + 1], z = A.pos[i + 2], h = Math.max(0, y - base);
+      const onda = 0.022 * Math.sin(x * 1.7 + sd) * Math.sin(z * 1.3 + sd * 2) * Math.min(1, h);
+      A.pos[i] = x + Math.cos(a) * incl * h + onda; A.pos[i + 2] = z + Math.sin(a) * incl * h + onda;
+      const centro = Math.max(0, 1 - ((x - x0) / rx) ** 2) * Math.max(0, 1 - ((z - z0) / rz) ** 2);
+      if (h > 2.1) A.pos[i + 1] = y - hundido * centro * Math.min(1, (h - 2.1) * 2);
+    }
+  }
+
   // muros con vanos de las casas abiertas: se compara la distancia antes y despues para poder salir
   chocaMuro(x0, z0, x, z) {
     const L = this.idx.get(this.key(x, z)); if (!L) return false;
@@ -311,7 +337,9 @@ export class Casas {
   construir(c, A) {
     const at = c.at;
     A.roofUV = at ? (x, z) => [(at[0] + Math.min(0.98, Math.max(0.02, (x - at[4]) / at[6])) * at[2]) / 4096, (at[1] + Math.min(0.98, Math.max(0.02, (z - at[5]) / at[7])) * at[3]) / 4096] : null;
+    const desde = A.pos.length, sd = c.i + 1;
     this.construir0(c, A); A.roofUV = null;
+    this.vencer(c, A, desde, sd);
   }
 
   construir0(c, A) {
@@ -322,16 +350,15 @@ export class Casas {
     const alto = (dosPisos ? 5.35 : 2.55 + rnd(seed, 3) * 0.45);
     // pintura
     const pt = pintura(seed); const sPint = rnd(seed, 4);
-    const apag = (v, g) => g + (v - g) * 0.74, gris = (pt[0] + pt[1] + pt[2]) / 3, vr = 0.86 + 0.14 * rnd(seed, 5);
+    const apag = (v, g) => g + (v - g) * 0.97, gris = (pt[0] + pt[1] + pt[2]) / 3, vr = 0.86 + 0.14 * rnd(seed, 5);
     const paint = [srgb2lin(apag(pt[0], gris) * vr), srgb2lin(apag(pt[1], gris) * vr), srgb2lin(apag(pt[2], gris) * vr)];
     const trim = rnd(seed, 6) < 0.5 ? [0.80, 0.78, 0.72] : [srgb2lin(0.28), srgb2lin(0.17), srgb2lin(0.09)];
     // tipo de techo segun el color visto desde el aire
     const [r, g, b] = c.col; const lum = (r + g + b) / 3, rojo = r > g * 1.18 && r > b * 1.35 && lum > 70;
     const rect = orientada(pts); const llen = 4 * rect.hu * rect.hv; const llenado = c.ar / Math.max(llen, 1);
     const hastial = llenado > 0.8 && c.ar < 240 && rect.hv > 1.6;
-    let tipoTecho = rojo ? K.TEJA : (lum > 175 && c.ar > 80 && rnd(seed, 7) < 0.5) ? K.LOSA : (lum > 100 && lum < 150 && rnd(seed, 8) < 0.3) ? K.LOSA : K.ZINC;
-    if (!hastial) tipoTecho = K.LOSA;
-    const parapeto = tipoTecho === K.LOSA ? 0.32 : 0;
+    const tipoTecho = hastial ? K.ZINC : K.LOSA;      // todo es lamina de zinc: a dos aguas o casi plana
+    const parapeto = 0;
     const techoCol = (() => { const f = (v) => srgb2lin(Math.min(1, Math.max(0.03, v / 255 * 1.12))); return tipoTecho === K.LOSA ? [f(r * 0.9 + 25), f(g * 0.9 + 25), f(b * 0.9 + 25)] : [f(r), f(g), f(b)]; })();
     // paredes
     // cual pared es el frente: la mas cercana a una via
@@ -347,7 +374,7 @@ export class Casas {
     const H = alto + parapeto;
     // se puede entrar: casas de la zona con un frente donde cabe la puerta
     const abre = c.abierta && frente >= 0 && Math.hypot(pts[(frente + 1) % n][0] - pts[frente][0], pts[(frente + 1) % n][1] - pts[frente][1]) >= 1.9;
-    const int = abre ? { piso, alto: dosPisos ? 2.65 : alto, paint, seed, rect, pts, frente, lados: [], muros: [], estorbos: [], losa: dosPisos || tipoTecho === K.LOSA, puerta: null } : null;
+    const int = abre ? { piso, alto: dosPisos ? 2.65 : alto, paint, seed, rect, pts, frente, lados: [], muros: [], estorbos: [], losa: dosPisos || tipoTecho === K.LOSA, dos: dosPisos, puerta: null } : null;
     for (let i = 0; i < n; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 0.2) continue;
       const dx = (bx - ax) / L, dz = (bz - az) / L, nx = dz, nz = -dx; const N = [nx, 0, nz];
@@ -390,6 +417,29 @@ export class Casas {
         for (const h of col) this.hueco(A, h, P, N, [dx, 0, dz], paint, trim, seed * 7 + h.s * 3 + i, piso, !!int && h.v0 < 2);
       }
       rect(cur, L, 0, H, true);
+      // tablas clavadas en las ventanas rotas
+      if (c.abierta) for (const h of huecos) {
+        if (h.tipo !== 'ventana') continue; const s = seed * 17 + i * 5 + h.s; if (rnd(s, 1) > 0.3) continue;
+        const n = 2 + Math.floor(rnd(s, 2) * 3);
+        for (let k = 0; k < n; k++) {
+          const v = h.v0 + (h.v1 - h.v0) * (k + 0.3 + rnd(s, 3 + k) * 0.4) / n, g = (rnd(s, 9 + k) - 0.5) * 0.28, a = 0.07, w = h.u1 - h.u0 + 0.28;
+          A.quad(P(h.u0 - 0.14, piso + v - g, -0.045), P(h.u1 + 0.14, piso + v + g, -0.045), P(h.u1 + 0.14, piso + v + g + 0.13, -0.045), P(h.u0 - 0.14, piso + v - g + 0.13, -0.045), N, [0, 0], [w, 0], [w, 0.13], [0, 0.13], [1, 1, 1], [w, a, 0.13, K.PUERTA]);
+        }
+      }
+      // puntales de madera sosteniendo el muro
+      if (c.abierta && !meds[i] && L > 2.4 && rnd(seed * 13 + i, 1) < 0.2) for (const u of [0.35, L - 0.35]) {
+        if (huecos.some(h => u > h.u0 - 0.25 && u < h.u1 + 0.25)) continue;
+        const pie = P(u + (rnd(seed + i, 5) - 0.5) * 0.3, 0, -0.95);
+        palo(A, [pie[0], alturaEn(pie[0], pie[2]) - 0.05, pie[2]], P(u, piso + 1.9 + rnd(seed + i, 6) * 0.5, -0.05), 0.045);
+      }
+      // latas clavadas tapando huecos del muro
+      if (c.abierta && !meds[i] && L > 2) for (let k = 0; k < 3; k++) {
+        const s = seed * 31 + i * 7 + k; if (rnd(s, 1) > 0.34) continue;
+        const w = 0.55 + rnd(s, 2) * 0.6, alt = 0.6 + rnd(s, 3) * 1.0, u = 0.1 + rnd(s, 4) * Math.max(0, L - w - 0.2), v = rnd(s, 5) < 0.55 ? 0.02 : rnd(s, 6) * (H - alt - 0.1);
+        if (huecos.some(h => u + w > h.u0 - 0.1 && u < h.u1 + 0.1 && v + alt > h.v0 - 0.1 && v < h.v1 + 0.1)) continue;
+        const g = (rnd(s, 7) - 0.5) * 0.16, out = (j) => -0.03 - rnd(s, 8 + j) * 0.05;
+        this.lamina(A, [P(u, piso + v + alt + g, out(0)), P(u + w, piso + v + alt - g, out(1)), P(u + w + g * 0.5, piso + v - g, out(2)), P(u + g * 0.5, piso + v + g, out(3))], N, w, alt, s, true);
+      }
       if (int) {
         const vanos = huecos.filter(h => h.v0 < 2).sort((a, b) => a.u0 - b.u0);
         int.lados.push({ ax, az, dx, dz, nx, nz, L, vanos, medianera: meds[i] });
@@ -411,8 +461,8 @@ export class Casas {
     }
     c.int = int;
     // techo
-    if (tipoTecho === K.LOSA) this.losa(A, c, pts, piso + alto, techoCol, seed, hastial ? rect : rect);
-    else this.dosAguas(A, rect, piso + alto, tipoTecho, techoCol, seed, paint, sPint, H, piso);
+    if (tipoTecho === K.LOSA) this.losa(A, c, pts, piso + alto, seed, rect);
+    else this.dosAguas(A, c, rect, piso + alto, seed, paint, sPint, H);
   }
 
   hueco(A, h, P, N, D, paint, trim, sd, pisoY, abierto) {
@@ -460,56 +510,68 @@ export class Casas {
     }
   }
 
-  dosAguas(A, r, eaveY, tipo, col, seed, paint, sPint, H, piso) {
-    const slope = tipo === K.TEJA ? 0.38 + rnd(seed, 40) * 0.05 : 0.20 + rnd(seed, 41) * 0.08;
-    const o = 0.42 + rnd(seed, 42) * 0.2;
-    const ex = r.ex, ez = r.ez, hu = r.hu, hv = r.hv, cx = r.cx, cz = r.cz;
-    const ridge = eaveY + hv * slope, ye = ridge - slope * (hv + o);
-    const HU = hu + o, HV = hv + o;
-    const pt = (u, v, y) => [cx + ex[0] * u + ez[0] * v, y, cz + ex[1] * u + ez[1] * v];
-    const inf = [1, rnd(seed, 43), 1, tipo];
-    const largo = Math.hypot(HV, ridge - ye);
-    const bajo = (p) => [p[0], p[1] - 0.07, p[2]];   // la cara inferior del alero va unos cm por debajo para no pelear con la cubierta
-    for (const s of [-1, 1]) {
-      const a = pt(-HU, 0, ridge), b = pt(HU, 0, ridge), c2 = pt(HU, s * HV, ye), d = pt(-HU, s * HV, ye);
-      const nx = ez[0] * s * slope, nz = ez[1] * s * slope; const nl = Math.hypot(nx, 1, nz);
-      A.quad(a, b, c2, d, [nx / nl, 1 / nl, nz / nl], [0, 0], [2 * HU, 0], [2 * HU, largo], [0, largo], col, inf);
-      // cara inferior (alero visto desde abajo)
-      A.quad(bajo(d), bajo(c2), bajo(b), bajo(a), [-nx / nl, -1 / nl, -nz / nl], [0, largo], [2 * HU, largo], [2 * HU, 0], [0, 0], [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5], [1, rnd(seed, 44), 1, K.CUMBRERA]);
-      // canto del alero
-      const e0 = pt(-HU, s * HV, ye), e1 = pt(HU, s * HV, ye), e2 = pt(HU, s * HV, ye - 0.09), e3 = pt(-HU, s * HV, ye - 0.09);
-      A.quad(e0, e1, e2, e3, [ez[0] * s, 0, ez[1] * s], [0, 0], [1, 0], [1, 1], [0, 1], [0.42, 0.33, 0.24], [1, sPint, 1, K.CUMBRERA]);
-    }
-    // cumbrera
-    const rw = 0.2, rh = 0.11, rc = [col[0] * 0.9, col[1] * 0.9, col[2] * 0.9];
-    for (const s of [-1, 1]) {
-      const a = pt(-HU, s * rw / 2, ridge + 0.0), b = pt(HU, s * rw / 2, ridge), c3 = pt(HU, s * rw / 2 * 1.9, ridge - 0.07), d = pt(-HU, s * rw / 2 * 1.9, ridge - 0.07);
-      A.quad(pt(-HU, 0, ridge + rh), pt(HU, 0, ridge + rh), b, a, [ez[0] * s * 0.6, 0.8, ez[1] * s * 0.6], [0, 0], [1, 0], [1, 1], [0, 1], rc, [1, rnd(seed, 45), 1, K.CUMBRERA]);
-      A.quad(a, b, c3, d, [ez[0] * s * 0.5, 0.85, ez[1] * s * 0.5], [0, 0], [1, 0], [1, 1], [0, 1], rc, [1, rnd(seed, 45), 1, K.CUMBRERA]);
-    }
-    // frontones triangulares (muro hasta la cumbrera)
-    const wi = [hv * 2, sPint, H, K.MURO];
-    for (const s of [-1, 1]) {
-      const a = pt(s * hu, -hv, eaveY), b = pt(s * hu, hv, eaveY), c4 = pt(s * hu, 0, ridge - slope * 0.0 - 0.0 + 0.0);
-      const ap = pt(s * hu, 0, eaveY + hv * slope - 0.02);
-      const nn = [ex[0] * s, 0, ex[1] * s];
-      A.tri(a, b, ap, nn, [0, H], [hv * 2, H], [hv, H + hv * slope], paint, wi);
-      // si hay ventanilla de ventilacion: rejilla
-    }
-    // faldon/tapa del hastial (cara exterior del alero lateral)
-    for (const s of [-1, 1]) {
-      const a = pt(s * HU, -HV, ye), b = pt(s * HU, HV, ye), ap = pt(s * HU, 0, ridge);
-      A.tri(a, b, ap, [ex[0] * s, 0, ex[1] * s], [0, 0], [1, 0], [0.5, 1], [col[0] * 0.55, col[1] * 0.55, col[2] * 0.55], [1, rnd(seed, 46), 1, K.CUMBRERA]);
+  // una lamina acanalada: esquinas en el plano (ancho x largo); ondas reales en las casas de cerca
+  lamina(A, q, n, w, l, seed, ondas) {
+    const inf = [ondas ? 0 : 1, rnd(seed, 1), 1, K.ZINC], col = [1, 1, 1];
+    const ux = q[1][0] - q[0][0], uy = q[1][1] - q[0][1], uz = q[1][2] - q[0][2], lu = Math.hypot(ux, uy, uz) || 1, T = [ux / lu, uy / lu, uz / lu];
+    const N = ondas ? Math.max(6, Math.round(w / 0.15) * 4) : 1;
+    const punto = (a, b) => { const k = a / N, p = [0, 1, 2].map(i => (q[0][i] * (1 - k) + q[1][i] * k) * (1 - b) + (q[3][i] * (1 - k) + q[2][i] * k) * b);
+      const f = k * w * 41.9, h = ondas ? 0.019 * (Math.sin(f) + 1) : 0, d = ondas ? 0.019 * 41.9 * Math.cos(f) : 0;
+      const m = [n[0] - T[0] * d, n[1] - T[1] * d, n[2] - T[2] * d], lm = Math.hypot(...m);
+      return { p: [p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h], n: [m[0] / lm, m[1] / lm, m[2] / lm], uv: [k * w, (1 - b) * l] }; };
+    for (let a = 0; a < N; a++) {
+      const v = [punto(a, 0), punto(a + 1, 0), punto(a + 1, 1), punto(a, 1)];
+      for (const i of [0, 1, 2, 0, 2, 3]) A.v(v[i].p, v[i].n, v[i].uv, col, inf);
     }
   }
 
-  losa(A, c, pts, y, col, seed, rect) {
-    const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
-    const idx = THREE.ShapeUtils.triangulateShape(contour, []);
-    const inf = [1, rnd(seed, 47), 1, K.LOSA];
-    for (const [a, b, d] of idx) A.tri([pts[a][0], y, pts[a][1]], [pts[b][0], y, pts[b][1]], [pts[d][0], y, pts[d][1]], [0, 1, 0], pts[a], pts[b], pts[d], col, inf);
-    // tinaco y varillas
-    const r = rect;
-    if (typeof r === 'function') return;
+  // cubre una pendiente con laminas traslapadas, corridas y levantadas; plano(u, t) con t de arriba hacia abajo
+  cubrir(A, plano, u0, u1, largo, n, seed, ondas, filtro) {
+    let k = seed * 101;
+    const filas = Math.max(1, Math.round(largo / 1.7)), paso = largo / filas;
+    for (let f = 0; f < filas; f++) {
+      for (let u = u0; u < u1 - 0.15;) {
+        k++; const w = Math.min(0.72 + rnd(k, 2) * 0.3, u1 - u + 0.12), corre = (rnd(k, 3) - 0.5) * 0.3, giro = (rnd(k, 4) - 0.5) * 0.16;
+        const t0 = Math.max(0, f * paso - 0.12 + corre * 0.4), t1 = (f + 1) * paso + (f === filas - 1 ? rnd(k, 5) * 0.28 - 0.04 : 0.06 + corre * 0.3);
+        const alza = (i) => 0.012 + (filas - 1 - f) * 0.022 + Math.pow(rnd(k, 6 + i), 5) * 0.16;
+        const esq = (du, t, i) => { const p = plano(u + du, t / largo); return [p[0] + n[0] * alza(i), p[1] + n[1] * alza(i), p[2] + n[2] * alza(i)]; };
+        if (!filtro || filtro(u + w / 2, (t0 + t1) / 2 / largo)) this.lamina(A, [esq(-0.04 + giro, t0, 0), esq(w + giro, t0, 1), esq(w - giro, t1, 2), esq(-0.04 - giro, t1, 3)], n, w, t1 - t0, k, ondas);
+        u += w - 0.06;
+      }
+    }
+  }
+
+  dosAguas(A, c, r, eaveY, seed, paint, sPint, H) {
+    const slope = 0.24 + rnd(seed, 41) * 0.07, o = 0.3 + rnd(seed, 42) * 0.25;
+    const { ex, ez, hu, hv, cx, cz } = r;
+    const ridge = eaveY + hv * slope + 0.04, ye = ridge - slope * (hv + o), HU = hu + o, HV = hv + o;
+    const pt = (u, v, y) => [cx + ex[0] * u + ez[0] * v, y, cz + ex[1] * u + ez[1] * v];
+    const largo = Math.hypot(HV, ridge - ye), oscuro = [0.05, 0.035, 0.025];
+    for (const s of [-1, 1]) {
+      const nx = ez[0] * s * slope, nz = ez[1] * s * slope, nl = Math.hypot(nx, 1, nz), n = [nx / nl, 1 / nl, nz / nl];
+      const plano = (u, t) => pt(u, s * HV * t, ridge + (ye - ridge) * t);
+      // tapa continua por debajo, para que no queden rendijas
+      A.quad(plano(-HU + 0.08, 0), plano(HU - 0.08, 0), plano(HU - 0.08, 0.95), plano(-HU + 0.08, 0.95), n.map(v => -v), [0, 0], [1, 0], [1, 1], [0, 1], oscuro, [1, rnd(seed, 44), 1, K.CUMBRERA]);
+      this.cubrir(A, plano, -HU, HU, largo, n, seed * 2 + (s > 0 ? 1 : 0), c.abierta);
+      // lo que les ponen encima para que el viento no las levante
+      for (let i = 0; i < 4; i++) if (rnd(seed * 3 + i, s + 5) < 0.45) { const u = (rnd(seed, 60 + i + s) - 0.5) * 2 * hu, t = 0.2 + rnd(seed, 70 + i + s) * 0.7, p = plano(u, t); c.sobre.push([p[0], p[1] + 0.07, p[2], rnd(seed, 80 + i + s)]); }
+    }
+    // caballete oxidado
+    for (const s of [-1, 1]) this.lamina(A, [pt(-HU, 0, ridge + 0.13), pt(HU, 0, ridge + 0.13), pt(HU, s * 0.2, ridge + 0.07), pt(-HU, s * 0.2, ridge + 0.07)], [ez[0] * s * 0.28, 0.96, ez[1] * s * 0.28], 2 * HU, 0.2, seed * 5 + s, false);
+    const wi = [hv * 2, sPint, H, K.MURO];
+    for (const s of [-1, 1]) A.tri(pt(s * hu, -hv, eaveY), pt(s * hu, hv, eaveY), pt(s * hu, 0, eaveY + hv * slope), [ex[0] * s, 0, ex[1] * s], [0, H], [hv * 2, H], [hv, H + hv * slope], paint, wi);
+  }
+
+  losa(A, c, pts, y, seed, r) {
+    const idx = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
+    const inf = [1, rnd(seed, 47), 1, K.CUMBRERA];
+    for (const [a, b, d] of idx) A.tri([pts[a][0], y, pts[a][1]], [pts[b][0], y, pts[b][1]], [pts[d][0], y, pts[d][1]], [0, 1, 0], pts[a], pts[b], pts[d], [0.05, 0.035, 0.025], inf);
+    const { ex, ez, hu, hv, cx, cz } = r, cae = 0.06;
+    const xz = (u, v) => [cx + ex[0] * u + ez[0] * v, cz + ex[1] * u + ez[1] * v];
+    const largo = 2 * hv + 0.3;
+    const plano = (u, t) => { const [x, z] = xz(u, -hv - 0.15 + largo * t); return [x, y + 0.03 + (1 - t) * largo * cae, z]; };
+    const n = [ez[0] * cae, 1, ez[1] * cae], nl = Math.hypot(...n);
+    this.cubrir(A, plano, -hu - 0.15, hu + 0.15, largo, n.map(v => v / nl), seed * 2, c.abierta, (u, t) => dentro(pts, ...xz(u, -hv - 0.15 + largo * t)));
+    for (let i = 0; i < 6; i++) { const u = (rnd(seed, 60 + i) - 0.5) * 2 * hu, t = rnd(seed, 70 + i), [x, z] = xz(u, -hv + 2 * hv * t); if (rnd(seed, 80 + i) < 0.6 && dentro(pts, x, z)) c.sobre.push([x, plano(u, t)[1] + 0.07, z, rnd(seed, 90 + i)]); }
   }
 }

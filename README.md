@@ -14,8 +14,9 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 
 ## Qué se ve
 
-- **Casas**: 3.129, cada una sale de su huella (catastro de la tesis más OpenStreetMap) y se modela con geometría real: muros con zócalo, ventanas y puertas hundidas con jambas, marcos y alféizares, rejas de varilla, persianas y postigos de madera, aleros, cumbreras, y techos de zinc, teja o losa con parapeto. Los techos llevan la foto real de cada casa: se recorta de la imagen satelital de Esri (nivel 19, unos 30 cm por píxel) y se proyecta sobre la cubierta, así que conservan sus manchas, láminas y sombras reales. La puerta mira a la vía más cercana y las paredes medianeras quedan ciegas. Muros, techos, zócalos, vías y suelo usan fotografías de materiales reales (texturas PBR). Los colores de pintura y el estilo de cada ventana son una interpretación (no hay fotos abiertas de las fachadas).
-- **Interiores (Bocachica)**: muros con pintura, humedad y zócalo, piso de concreto, techo de lámina con correas, alcoba con cortina, y muebles escaneados (sillas plásticas, mesa, sofá, cama, televisor, pipa de gas, ventilador). Se arman al acercarse.
+- **Casas**: 3.129, cada una sale de su huella (catastro de la tesis más OpenStreetMap) y se modela con geometría real: muros con zócalo, ventanas y puertas hundidas con jambas, marcos y alféizares, rejas de varilla, persianas y postigos de madera, aleros, cumbreras, y techos de zinc, teja o losa con parapeto. Todos los techos son de lámina de zinc vieja, con hojas torcidas, óxido, remiendos y llantas o piedras encima. Las casas muestran deterioro: moho, humedad, pañete caído, grietas, muros desplomados, puntales, latas y tablas clavadas. La puerta mira a la vía más cercana y las paredes medianeras quedan ciegas. Muros, techos, zócalos, vías y suelo usan fotografías de materiales reales (texturas PBR). Los colores de pintura y el estilo de cada ventana son una interpretación (no hay fotos abiertas de las fachadas).
+- **Interiores (Bocachica)**: muy precarios. Bloque sin pañetar o pintura con moho, piso de tierra o cemento, techo de lámina, colchón en el piso, sillas plásticas, recipientes de agua y bolsas. Se arman al acercarse.
+- **Calles (Bocachica)**: arena con piedras, calles de cemento con andenes, pasto, basura, montones de desechos, charcos de agua sucia, maleza, postes con cables y acometidas, y ropa tendida.
 - **Vegetación**: el bosque lejano usa imágenes de árboles escaneados; a menos de unos 50 m entran modelos 3D reales (Island Tree de Poly Haven) y palmas de coco modeladas en código, con sombra y brisa. Los árboles se colocan donde la imagen satelital muestra copa y junto a las casas.
 - **Mar**: color y espuma según la profundidad estimada.
 
@@ -25,14 +26,15 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 - Relieve: Terrain Tiles (Mapzen / AWS Open Data). Su resolución es de unos 30 m y puede errar varios metros en vertical.
 - Silueta de la isla: línea de costa de OpenStreetMap (© colaboradores de OpenStreetMap, ODbL), procesada en la tesis.
 - Construcciones, geomorfología, patrimonio y capas de erosión: tesis *Planificación y adaptación territorial frente a la pérdida de suelo costero en Tierra Bomba* (Alejandra Gómez, Ana Casas, 2026) y MIDAS (Alcaldía de Cartagena, INVEMAR).
-- Texturas fotográficas PBR (Poly Haven, CC0): beige_wall_002, concrete_wall_007, concrete_wall_008, corrugated_iron, clay_roof_tiles_02, concrete_floor_01, concrete_pavement, gravel_road, coast_sand_01, dry_ground_01, forest_ground_05, coral_fort_wall_01.
+- Texturas fotográficas PBR (Poly Haven, CC0): beige_wall_002, concrete_wall_007, concrete_wall_008, corrugated_iron, clay_roof_tiles_02, concrete_floor_01, concrete_pavement, gravel_road, coast_sand_01, dry_ground_01, forest_ground_05, coral_fort_wall_01, worn_mossy_plasterwall, worn_plaster_wall, damaged_plaster, rusty_corrugated_iron, worn_corrugated_iron, rusty_metal_sheet, brown_mud_rocks_01, brown_mud_03, brown_mud_leaves_01, damaged_concrete_floor, weathered_peeling_timber, sandy_gravel_02, brick_wall_006, gravelly_sand.
+- Colores de las casas, piso de arena, calles de cemento, andenes y ladrillo a la vista: ajustados con fotos propias de Bocachica, usadas solo como referencia (no se copió ningún píxel).
 - Edificios: huellas de la tesis (catastro) y las de OpenStreetMap que el catastro no trae (© colaboradores de OpenStreetMap, ODbL). Vías: OpenStreetMap, desplazadas hasta calzar con las calles que se ven en la imagen.
 - Muebles escaneados (Poly Haven, CC0).
 - Motor 3D: three.js (MIT). Árboles 3D: Island Tree 01 y 02 (Poly Haven, CC0). Texturas, cielos y árboles: Poly Haven y ambientCG (CC0).
 
 ## Límites
 
-- Los interiores son supuestos: ni la distribución ni los muebles corresponden a una casa real.
+- El deterioro, la basura, los postes, la ropa y los interiores son una ambientación supuesta: no corresponden a ninguna casa ni calle en particular. No sirven como registro del estado real de las viviendas.
 - Las alturas de las casas son de referencia (una planta, o dos en las más grandes), no medidas.
 - Puede faltar alguna casa donde ni el catastro ni OpenStreetMap la registran, y alguna vía queda corrida unos metros respecto a la calle real.
 - Los árboles son una estimación a partir de la copa visible: no hay censo de la isla.

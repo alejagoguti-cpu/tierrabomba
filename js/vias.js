@@ -70,9 +70,50 @@ export class Vias {
     }
   }
 
+  // andenes de cemento, levantados y rotos, a los lados de las calles del pueblo
+  andenes(zx, zz, R) {
+    const P = [], N = [], U = [], I = this.casas;
+    const quad = (p, n, u) => { for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...p[i]); N.push(...n); U.push(...u[i]); } };
+    let s = 1; const az = (k) => { const x = Math.sin(k * 127.1) * 43758.5453; return x - Math.floor(x); };
+    for (const v of this.datos) {
+      const w = ANCHO[v.t]; if (!w || /path|footway|steps|track/.test(v.t)) continue;
+      for (let k = 0; k + 3 < v.p.length; k += 2) {
+        const x0 = v.p[k] / 10, z0 = v.p[k + 1] / 10, x1 = v.p[k + 2] / 10, z1 = v.p[k + 3] / 10, L = Math.hypot(x1 - x0, z1 - z0);
+        if (L < 1 || Math.hypot(x0 - zx, z0 - zz) > R) continue;
+        const dx = (x1 - x0) / L, dz = (z1 - z0) / L;
+        for (const lado of [-1, 1]) for (let u = 0; u < L - 0.3; u += 2.4) {
+          s++; const largo = Math.min(2.36, L - u); if (az(s) < 0.09) continue;
+          const d0 = w / 2 + 0.05, d1 = d0 + 0.95, alto = 0.13 + az(s + 0.5) * 0.07;
+          const pt = (a, d, h) => { const x = x0 + dx * (u + a) - dz * d * lado, z = z0 + dz * (u + a) + dx * d * lado; return [x, Math.max(alturaEn(x, z), 0.02) + h, z]; };
+          const m = pt(largo / 2, (d0 + d1) / 2, 0); if (I.ocupado(m[0], m[2], null) || alturaEn(m[0], m[2]) < 0.25) continue;
+          const g = (az(s + 0.7) - 0.5) * 0.05, a = pt(0, d0, alto), b = pt(largo, d0, alto + g), c = pt(largo, d1, alto + g), d = pt(0, d1, alto);
+          quad([a, b, c, d], [0, 1, 0], [[u, 0], [u + largo, 0], [u + largo, 0.95], [u, 0.95]]);
+          quad([pt(0, d0, -0.03), pt(largo, d0, -0.03), b, a], [dz * lado, 0, -dx * lado], [[u, 0], [u + largo, 0], [u + largo, 0.18], [u, 0.18]]);
+          quad([pt(largo, d1, -0.03), pt(0, d1, -0.03), d, c], [-dz * lado, 0, dx * lado], [[u, 0], [u + largo, 0], [u + largo, 0.18], [u, 0.18]]);
+          quad([pt(0, d1, -0.03), pt(0, d0, -0.03), a, d], [-dx, 0, -dz], [[0, 0], [0.95, 0], [0.95, 0.18], [0, 0.18]]);
+          quad([pt(largo, d0, -0.03), pt(largo, d1, -0.03), c, b], [dx, 0, dz], [[0, 0], [0.95, 0], [0.95, 0.18], [0, 0.18]]);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uvm', new THREE.Float32BufferAttribute(U, 2));
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
+    m.customProgramCacheKey = () => 'anden';
+    m.onBeforeCompile = (sh) => {
+      unifPBR(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvm; varying vec2 vU; varying vec3 vWa;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = uvm; vWa = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vU; varying vec3 vWa;\n${PBR_GLSL}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 cc = pC(21, vWa.xz * 0.5 + vWa.y);
+        diffuseColor.rgb = vec3(0.40, 0.37, 0.30) * clamp(pow(lumOf(cc) / uLumA[21], 0.8), 0.4, 1.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.26, 0.17), smoothstep(0.7, 1.3, lumOf(pC(12, vWa.xz * 0.21)) / uLumA[12]) * 0.45);`);
+    };
+    const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.renderOrder = 2; this.escena.add(me);
+  }
+
   material(capa) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    m.customProgramCacheKey = () => 'vias-pbr-' + capa;
+    m.customProgramCacheKey = () => 'vias-arena-' + capa;
     m.onBeforeCompile = (sh) => {
       unifPBR(sh);
       sh.vertexShader = sh.vertexShader
@@ -83,17 +124,26 @@ vA = aA; vWw = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 varying float vA; varying vec3 vWw;
-${PBR_GLSL}`)
+${PBR_GLSL}
+float hV(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnV(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hV(i), hV(i + vec2(1, 0)), f.x), mix(hV(i + vec2(0, 1)), hV(i + vec2(1, 1)), f.x), f.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tpv = vWw.xz * 0.37; vec3 rN = pN(${capa}, tpv); vec3 rC = pC(${capa}, tpv);
         float dfar = length(vViewPosition);
         float kv = 1.0 - smoothstep(25.0, 260.0, dfar);
         diffuseColor.rgb *= mix(1.0, clamp(lumOf(rC) / uLumA[${capa}], 0.45, 1.7), 0.9 * kv);
+        float cerca = 1.0 - smoothstep(35.0, 120.0, dfar);
+        float arenoso = ${capa === 7 ? '1.0' : 'smoothstep(0.50, 0.68, vnV(vWw.xz * 0.3 + 2.0) * 0.65 + vnV(vWw.xz * 2.1) * 0.35)'};
+        vec3 cc = pC(21, vWw.xz * 0.4), ca = pC(25, vWw.xz * 0.45), nb = mix(pN(21, vWw.xz * 0.4), pN(25, vWw.xz * 0.45), arenoso);
+        vec3 cemento = vec3(0.42, 0.39, 0.32) * clamp(pow(lumOf(cc) / uLumA[21], 0.55), 0.55, 1.35);
+        vec2 losa = abs(fract(vWw.xz / 3.0) - 0.5) * 3.0; cemento *= 1.0 - 0.35 * (1.0 - smoothstep(0.004, 0.018, min(losa.x, losa.y)));
+        vec3 arena = vec3(0.45, 0.36, 0.24) * clamp(pow(lumOf(ca) / uLumA[25], 1.25), 0.35, 1.9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(cemento, arena, arenoso), cerca);
         diffuseColor.a *= smoothstep(0.0, 1.0, vA) * (1.0 - 0.75 * smoothstep(140.0, 650.0, dfar));`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(rN.z * 1.1, 0.55, 1.0);`)
+roughnessFactor = clamp(nb.z * 1.1, 0.55, 1.0);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal = normalize(normal + (viewMatrix * vec4(rN.x * 2.0 - 1.0, 0.0, rN.y * 2.0 - 1.0, 0.0)).xyz * 0.9 * kv);`);
+normal = normalize(normal + (viewMatrix * vec4(nb.x * 2.0 - 1.0, 0.0, nb.y * 2.0 - 1.0, 0.0)).xyz * 1.1 * cerca);`);
     };
     return m;
   }

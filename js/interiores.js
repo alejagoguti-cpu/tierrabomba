@@ -6,7 +6,7 @@ import { PBR_GLSL, unifPBR } from './pbr.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const MUEBLES = ['plastic_monobloc_chair_01', 'painted_wooden_chair_01', 'painted_wooden_table', 'painted_wooden_sofa', 'Television_01', 'painted_wooden_cabinet', 'painted_wooden_shelves',
-  'vintage_day_bed', 'painted_wooden_nightstand', 'small_lpg_tank', 'ceiling_fan', 'plastic_crate_02', 'pot_enamel_01', 'hanging_picture_frame_01', 'wooden_bucket_02', 'plastic_broom', 'painted_wooden_stool'];
+  'vintage_day_bed', 'painted_wooden_nightstand', 'small_lpg_tank', 'ceiling_fan', 'plastic_crate_02', 'pot_enamel_01', 'hanging_picture_frame_01', 'wooden_bucket_02', 'plastic_broom', 'painted_wooden_stool', 'plastic_jerrycan', 'barrel_03', 'trashbag', 'bleach_bottle', 'plastic_bottle_gallon', 'cement_bag'];
 const NVANOS = 12;
 
 // luz de adentro: el cielo solo entra por puertas y ventanas
@@ -39,29 +39,34 @@ function superficie(tipo, uni) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvm; varying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = uvm;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vU;\n${PBR_GLSL}
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+      float fb(vec2 p){ p += vec2(vn(p * 2.3), vn(p * 2.3 + 17.0)) * 0.7; mat2 m = mat2(1.6, 1.2, -1.2, 1.6); float a = 0.5, t = 0.0; for (int i = 0; i < 5; i++) { t += a * vn(p); p = m * p; a *= 0.5; } return t / 0.97; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float rug = 0.9; vec2 pert = vec2(0.0);
       ${tipo === 'muro' ? `
-        vec3 tc = pC(0, vU * 0.55), tn = pN(0, vU * 0.55);
-        diffuseColor.rgb *= clamp(lumOf(tc) / uLumA[0], 0.55, 1.45);
-        float hum = smoothstep(0.75, 0.0, vU.y) * (0.35 + 0.65 * vn(vU * vec2(2.6, 5.0)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.18, 0.15, 0.10), hum * 0.55);
-        float desc = smoothstep(0.66, 0.80, vn(vU * 1.7 + 3.0) * 0.65 + vn(vU * 6.3) * 0.35);   // pintura caida
-        diffuseColor.rgb = mix(diffuseColor.rgb, pC(1, vU * 0.7) * 0.9, desc * smoothstep(1.3, 0.1, vU.y));
+        vec3 tc = pC(13, vU * 0.42), tn = pN(13, vU * 0.42);
+        diffuseColor.rgb *= clamp(pow(lumOf(tc) / uLumA[13], 1.0), 0.35, 1.6);
+        float manchas = 1.0 - smoothstep(0.35, 1.05, lumOf(pC(12, vU * 0.3 + 0.37)) / uLumA[12]);
+        float humedad = max(smoothstep(1.2, 0.0, vU.y), smoothstep(1.9, 2.7, vU.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.28, 0.34, 0.18), clamp(manchas * (0.15 + 1.1 * humedad), 0.0, 0.85));
         pert = tn.xy * 2.0 - 1.0; rug = clamp(tn.z * 1.1, 0.6, 1.0);` : ''}
+      ${tipo === 'bloque' ? `
+        vec3 tc = pC(2, vU * 0.6), tn = pN(2, vU * 0.6);
+        diffuseColor.rgb = vec3(0.30, 0.29, 0.27) * clamp(lumOf(tc) / uLumA[2], 0.4, 1.7);
+        float manchas = 1.0 - smoothstep(0.35, 1.05, lumOf(pC(12, vU * 0.3)) / uLumA[12]);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.35, 0.38, 0.25), manchas * smoothstep(1.6, 0.0, vU.y));
+        pert = tn.xy * 2.0 - 1.0; rug = 0.95;` : ''}
+      ${tipo === 'tierra' ? `
+        vec3 tc = pC(25, vU * 0.55), tn = pN(25, vU * 0.55);
+        diffuseColor.rgb = vec3(0.30, 0.24, 0.17) * clamp(lumOf(tc) / uLumA[25], 0.4, 1.8);
+        pert = tn.xy * 2.0 - 1.0; rug = 0.98;` : ''}
       ${tipo === 'piso' ? `
-        vec3 tc = pC(5, vU * 0.5), tn = pN(5, vU * 0.5);
-        float gris = lumOf(tc) / uLumA[5];
-        diffuseColor.rgb *= clamp(gris, 0.5, 1.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.12, 0.08), smoothstep(0.5, 0.85, vn(vU * 1.1) * 0.6 + vn(vU * 4.7) * 0.4) * 0.45);
-        float junta = 1.0 - smoothstep(0.0, 0.008, min(abs(fract(vU.x / 2.4) - 0.5) * 2.4, abs(fract(vU.y / 2.4) - 0.5) * 2.4));
-        diffuseColor.rgb *= 1.0 - 0.4 * junta;
-        pert = (tn.xy * 2.0 - 1.0) * 0.4; rug = clamp(tn.z * 0.8, 0.42, 0.8);` : ''}
+        vec3 tc = pC(21, vU * 0.45), tn = pN(21, vU * 0.45);
+        diffuseColor.rgb = vec3(0.24, 0.22, 0.19) * clamp(lumOf(tc) / uLumA[21], 0.4, 1.9);
+        pert = tn.xy * 2.0 - 1.0; rug = clamp(tn.z, 0.45, 0.9);` : ''}
       ${tipo === 'zinc' ? `
-        vec3 tc = pC(3, vU * 0.9), tn = pN(3, vU * 0.9);
-        diffuseColor.rgb = vec3(0.30, 0.31, 0.32) * clamp(lumOf(tc) / uLumA[3], 0.5, 1.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.11, 0.05), smoothstep(0.55, 0.8, vn(vU * 1.3) * 0.7 + vn(vU * 7.0) * 0.3) * 0.75);
+        vec3 tc = pC(16, vU * 0.55), tn = pN(16, vU * 0.55);
+        diffuseColor.rgb = tc * 0.9;
         pert = tn.xy * 2.0 - 1.0; rug = 0.55;` : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = rug;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -127,8 +132,9 @@ export class Interiores {
     const g = new THREE.Group(); g.userData = { geos: [], mats: [] };
     const muro = new Malla(), piso = new Malla(), cielo = new Malla(), madera = [];
     // colores de adentro: cal o la misma pintura, mas clara
-    const claro = azar(s, 1) < 0.45 ? [0.72, 0.70, 0.62] : paint.map(v => v * 0.6 + 0.22);
-    const zocalo = paint.map(v => v * 0.55);
+    const bloque = azar(s, 1) < 0.6;                       // bloque sin pañetar
+    const claro = bloque ? [0.33, 0.32, 0.29] : paint.map(v => v * 0.5 + 0.12);
+    const zocalo = bloque ? claro : paint.map(v => v * 0.45);
     let nv = 0;
     const centro = I.pts.reduce((a, p) => [a[0] + p[0] / I.pts.length, a[1] + p[1] / I.pts.length], [0, 0]);
     // muros por dentro, con los mismos vanos de la fachada
@@ -150,7 +156,7 @@ export class Interiores {
     // piso y cielo raso
     const contorno = I.pts.map(([x, z]) => new THREE.Vector2(x, z));
     const tri = THREE.ShapeUtils.triangulateShape(contorno, []);
-    const colPiso = [[0.30, 0.29, 0.27], [0.34, 0.20, 0.14], [0.22, 0.30, 0.27]][Math.floor(azar(s, 2) * 3)];
+    const tierra = azar(s, 2) < 0.45, colPiso = tierra ? [0.21, 0.14, 0.085] : [0.24, 0.23, 0.21];
     for (const t of tri) {
       const p = t.map(i => I.pts[i]);
       piso.tri(p.map(([x, z]) => [x, y0, z]), [0, 1, 0], p, colPiso);
@@ -201,7 +207,7 @@ export class Interiores {
       m.position.set(q[0], y0 + 1.04, q[1]); m.rotation.y = Math.atan2(-ez[1], ez[0]); m.castShadow = true;
       g.add(m); g.userData.geos.push(geo); g.userData.mats.push(mat);
     }
-    for (const [mm, tipo] of [[muro, 'muro'], [piso, 'piso'], [cielo, I.losa ? 'muro' : 'zinc']]) {
+    for (const [mm, tipo] of [[muro, bloque ? 'bloque' : 'muro'], [piso, tierra ? 'tierra' : 'piso'], [cielo, I.dos ? 'muro' : 'zinc']]) {
       const mat = superficie(tipo, uni), m = mm.malla(mat); g.add(m); g.userData.geos.push(m.geometry); g.userData.mats.push(mat);
     }
     const matMadera = conLuz(new THREE.MeshStandardMaterial({ color: '#4a3220', roughness: 0.85 }), uni, 'madera'); g.userData.mats.push(matMadera);
@@ -211,6 +217,37 @@ export class Interiores {
     }
     this.amoblar(c, g, uni, tabique);
     this.escena.add(g); g.updateMatrixWorld(true); this.vivas.set(c, g);
+  }
+
+  // colchón delgado en el piso, hundido y manchado, con su trapo encima
+  colchon(c, grupo, uni, libre, puestos, k, sem) {
+    const I = c.int, s = I.seed;
+    for (let i = 0; i < 90; i++) {
+      const l = I.lados[Math.floor(azar(s, sem * 10 + i) * I.lados.length)], u = 1.0 + azar(s, sem * 20 + i) * Math.max(0, l.L - 2), prof = 0.62;
+      if (l.L < 2.1) continue;
+      const x = l.ax + l.dx * u - l.nx * prof, z = l.az + l.dz * u - l.nz * prof;
+      const r = [-0.6, 0, 0.6].map(t => [x + l.dx * t, z + l.dz * t, 0.45]);
+      if (!r.every(q => libre(q[0], q[1], 0.33))) continue;
+      puestos.push(...r); I.estorbos.push(...r);
+      const pieza = (w, h, d, color, y, ondas, desp) => {
+        const geo = new THREE.BoxGeometry(w, h, d, 36, 4, 20), p = geo.attributes.position;
+        for (let j = 0; j < p.count; j++) {
+          const px = p.getX(j), py = p.getY(j), pz = p.getZ(j), bx = Math.min(1, (w / 2 - Math.abs(px)) / 0.09), bz = Math.min(1, (d / 2 - Math.abs(pz)) / 0.09), borde = 0.35 + 0.65 * Math.sqrt(Math.max(0, Math.min(bx, bz)));
+          p.setY(j, py * borde + (py > 0 ? ondas * Math.sin(px * 9 + s) * Math.cos(pz * 11) - 0.02 * Math.exp(-px * px * 6) : 0));
+        }
+        geo.computeVertexNormals();
+        const lienzo = document.createElement('canvas'); lienzo.width = lienzo.height = 128; const g = lienzo.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 128, 128);
+        for (let j = 0; j < 8; j++) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(j * 16, 0, 5, 128); }
+        for (let j = 0; j < 26; j++) { g.fillStyle = `rgba(70,48,24,${0.05 + azar(s, j) * 0.14})`; g.beginPath(); g.ellipse(azar(s, j + 40) * 128, azar(s, j + 80) * 128, 3 + azar(s, j + 3) * 18, 2 + azar(s, j + 5) * 11, j, 0, 7); g.fill(); }
+        const t = new THREE.CanvasTexture(lienzo); t.colorSpace = THREE.SRGBColorSpace;
+        const mat = conLuz(new THREE.MeshStandardMaterial({ map: t, roughness: 0.97 }), uni, 'colchon'), m = new THREE.Mesh(geo, mat);
+        m.position.set(x + l.dx * desp, I.piso + y, z + l.dz * desp); m.rotation.y = Math.atan2(-l.dz, l.dx); m.castShadow = m.receiveShadow = true;
+        grupo.add(m); grupo.userData.geos.push(geo); grupo.userData.mats.push(mat); grupo.userData.geos.push(t);
+      };
+      pieza(1.8, 0.14, 0.85, ['#8d8a7c', '#77808a', '#8f7f6d'][Math.floor(azar(s, sem) * 3)], 0.07, 0.006, 0);
+      pieza(1.0, 0.03, 0.88, ['#6e3a33', '#3d5263', '#6b6a45', '#54465c'][Math.floor(azar(s, sem + 1) * 4)], 0.16, 0.016, 0.3);
+      return;
+    }
   }
 
   amoblar(c, grupo, uni, tab) {
@@ -258,39 +295,31 @@ export class Interiores {
     };
     const mueble = (nombre, zona, k, ventana) => { const o = contraMuro(nombre, zona, k, ventana); if (o) poner(nombre, o.x, o.z, o.giro); return o; };
 
-    // alcoba
-    mueble('vintage_day_bed', 1, 11);
-    mueble('painted_wooden_cabinet', 1, 12, false);
-    mueble('painted_wooden_nightstand', 1, 13);
-    // sala
-    const tv = contraMuro('painted_wooden_nightstand', -1, 14, false);
-    if (tv) { poner('painted_wooden_nightstand', tv.x, tv.z, tv.giro); poner('Television_01', tv.x, tv.z, tv.giro, y0 + talla('painted_wooden_nightstand')[2]); }
-    mueble('painted_wooden_sofa', -1, 15);
-    // cocina
-    const est = mueble('painted_wooden_shelves', -1, 16, false);
+    // casas muy pobres: un colchón en el piso, sillas plásticas, agua en recipientes, fogón, ropa colgada y bolsas
+    this.colchon(c, grupo, uni, libre, puestos, 0, 11);
+    if (azar(s, 9) < 0.45) this.colchon(c, grupo, uni, libre, puestos, 1, 12);
+    if (azar(s, 2.5) < 0.22) { const tv = contraMuro('painted_wooden_stool', -1, 14, false); if (tv) { poner('painted_wooden_stool', tv.x, tv.z, tv.giro); poner('Television_01', tv.x, tv.z, tv.giro, y0 + talla('painted_wooden_stool')[2]); } }
+    const est = azar(s, 3.5) < 0.4 ? mueble('painted_wooden_shelves', -1, 16, false) : null;
     if (est) { const [w, , h] = talla('painted_wooden_shelves'); poner('pot_enamel_01', est.x + est.l.dx * w * 0.2, est.z + est.l.dz * w * 0.2, azar(s, 17) * 6, y0 + h * 0.66); }
+    else mueble('pot_enamel_01', -1, 17);
     mueble('small_lpg_tank', -1, 18);
-    mueble('wooden_bucket_02', 0, 19);
-    mueble('plastic_crate_02', 0, 20);
-    mueble('plastic_broom', 0, 21);
+    mueble('wooden_bucket_02', 0, 19); mueble('plastic_jerrycan', 0, 22); mueble('plastic_jerrycan', 0, 23);
+    mueble('plastic_crate_02', 0, 20); if (azar(s, 4.5) < 0.6) mueble('barrel_03', 0, 24, false);
+    mueble('plastic_broom', 0, 21); mueble('trashbag', 0, 25); if (azar(s, 5.5) < 0.5) mueble('trashbag', 0, 26); mueble('plastic_monobloc_chair_01', 0, 27);
+    for (let i = 0; i < 24; i++) { const x = c.bb[0] + azar(s, 130 + i) * (c.bb[1] - c.bb[0]), z = c.bb[2] + azar(s, 170 + i) * (c.bb[3] - c.bb[2]); if (libre(x, z, 0.12)) poner(i % 5 ? (i % 2 ? 'bleach_bottle' : 'plastic_bottle_gallon') : 'cement_bag', x, z, i * 2.3, y0, i % 5 ? 0.7 : 0.8); }
     // mesa con sillas plasticas
     for (let i = 0; i < 40; i++) {
       const x = c.bb[0] + azar(s, 30 + i) * (c.bb[1] - c.bb[0]), z = c.bb[2] + azar(s, 80 + i) * (c.bb[3] - c.bb[2]);
       const zona = tab ? Math.sign((x - R.cx) * R.ex[0] + (z - R.cz) * R.ex[1] - tab.u) * tab.lado : -1;
-      if (zona > 0 || !libre(x, z, 0.62)) continue;
+      if (zona > 0 || azar(s, 6.5) > 0.45 || !libre(x, z, 0.62)) continue;
       const giro = azar(s, 31) * Math.PI;
       poner('painted_wooden_table', x, z, giro); puestos.push([x, z, 0.62]); I.estorbos.push([x, z, 0.42]);
-      const n = 2 + Math.floor(azar(s, 32) * 3);
+      const n = 1 + Math.floor(azar(s, 32) * 2);
       for (let j = 0; j < n; j++) {
         const a = giro + j * (Math.PI * 2 / n) + 0.3 * (azar(s, 33 + j) - 0.5), sx = x + Math.sin(a) * 0.68, sz = z + Math.cos(a) * 0.68;
         if (dentro(I.pts, sx, sz) && I.lados.every(l => aSegmento(sx, sz, l.ax, l.az, l.ax + l.dx * l.L, l.az + l.dz * l.L) > 0.34)) poner(j % 3 === 2 ? 'painted_wooden_chair_01' : 'plastic_monobloc_chair_01', sx, sz, a + Math.PI);
       }
       break;
     }
-    // ventilador de techo y un cuadro
-    const cx = I.pts.reduce((a, p) => a + p[0], 0) / I.pts.length, cz = I.pts.reduce((a, p) => a + p[1], 0) / I.pts.length;
-    if (dentro(I.pts, cx, cz)) { const h = talla('ceiling_fan')[2], libreY = y0 + I.alto - h - (I.losa ? 0.05 : 0.0); if (libreY > y0 + 2.0) poner('ceiling_fan', cx, cz, azar(s, 40) * 6, libreY); }
-    const l = I.lados.find(q => q.L > 2 && !q.vanos.length);
-    if (l) { const u = l.L * (0.3 + 0.4 * azar(s, 41)); poner('hanging_picture_frame_01', l.ax + l.dx * u - l.nx * 0.15, l.az + l.dz * u - l.nz * 0.15, Math.atan2(-l.nx, -l.nz), y0 + 1.35); }
   }
 }

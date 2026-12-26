@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export const PBR = { tC: null, tN: null, lum: null, listo: null };
 
 export const PBR_GLSL = `
-uniform highp sampler2DArray tC; uniform highp sampler2DArray tN; uniform float uLumA[16];
+uniform highp sampler2DArray tC; uniform highp sampler2DArray tN; uniform float uLumA[32];
 vec3 pC(int l, vec2 p){ return texture(tC, vec3(p, float(l))).rgb; }
 vec3 pN(int l, vec2 p){ return texture(tN, vec3(p, float(l))).rgb; }
 float lumOf(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -37,7 +37,7 @@ export function cargarPBR() {
       t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t;
     };
     PBR.tC = mk(dc, true); PBR.tN = mk(dn, false);
-    PBR.lum = new Float32Array(16).fill(0.2); meta.lum.forEach((v, i) => { PBR.lum[i] = v; });
+    PBR.lum = new Float32Array(32).fill(0.2); meta.lum.forEach((v, i) => { PBR.lum[i] = v; });
     return PBR;
   })();
   return PBR.listo;

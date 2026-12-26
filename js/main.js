@@ -7,6 +7,8 @@ import { Controles } from './controles.js';
 import { Casas } from './casas.js';
 import { Vias } from './vias.js';
 import { Interiores } from './interiores.js';
+import { Calle } from './calle.js';
+import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
 import { cargarPBR } from './pbr.js';
 
@@ -30,7 +32,7 @@ async function iniciar() {
   dice('Cargando materiales…');
   await cargarPBR();
   const canvas = $('#c');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: !q.has('sinlog'), powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -38,6 +40,11 @@ async function iniciar() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const escena = new THREE.Scene();
+  // acabado de Unicentro (sombra en rincones, resplandor, revelado fílmico y nitidez), solo a pie
+  const acabado = new Acabado(renderer, 1), medida = new THREE.Vector2();
+  acabado.U.uClaro.value = 1;
+  const ajustar = () => { renderer.getDrawingBufferSize(medida); acabado.medida(medida.x, medida.y); };
+  ajustar();
   const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 90000);
   escena.fog = new THREE.FogExp2(0xa9c4d8, 0.000045);
 
@@ -90,7 +97,9 @@ async function iniciar() {
   ctl.colision = (a, b, c, d) => casas.colision(a, b, c, d);
   const interiores = new Interiores(escena, casas);
   ctl.piso = (x, z) => interiores.suelo(x, z);
-  const mundoObj = { interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
+  const calle = new Calle(escena, casas, viasD);
+  vias.andenes(calle.zx, calle.zz, calle.R);
+  const mundoObj = { calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
 
   // sombra: sigue a la camara (solo cuando esta cerca del suelo)
   function sombra() {
@@ -102,6 +111,8 @@ async function iniciar() {
     luzSol.position.set(fx + sunV.x * 500, Math.max(alturaEn(fx, fz), 0) + sunV.y * 500, fz + sunV.z * 500);
     luzSol.target.position.set(fx, Math.max(alturaEn(fx, fz), 0), fz); luzSol.target.updateMatrixWorld();
   }
+
+  const pintar = () => { if (ctl.modo === 'caminar' && !q.has('plano')) { acabado.U.uExp.value = renderer.toneMappingExposure * 2.5; acabado.dibujar(escena, cam); renderer.setRenderTarget(null); } else renderer.render(escena, cam); };
 
   // vista inicial
   const [lx, lz] = aEscena(LUGARES[0][1], LUGARES[0][2]);
@@ -117,9 +128,9 @@ async function iniciar() {
   const fmt = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
   hs.value = mundo.hora; ht.textContent = fmt(mundo.hora);
   hs.addEventListener('input', () => { mundo.hora = +hs.value; ht.textContent = fmt(mundo.hora); ponerSol(); });
-  $('#foto').addEventListener('click', () => { renderer.render(escena, cam); const a = document.createElement('a'); a.download = 'tierra-bomba.png'; a.href = canvas.toDataURL('image/png'); a.click(); });
+  $('#foto').addEventListener('click', () => { pintar(); const a = document.createElement('a'); a.download = 'tierra-bomba.png'; a.href = canvas.toDataURL('image/png'); a.click(); });
 
-  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ajustar(); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 
   let t0 = performance.now(), tt = 0, ya = false, ojo = 1;
   function cuadro(dtForzado) {
@@ -128,8 +139,8 @@ async function iniciar() {
     const enCasa = ctl.modo === 'caminar' && interiores.suelo(cam.position.x, cam.position.z) !== null;
     if (ctl.modo === 'caminar') interiores.actualizar(cam.position.x, cam.position.z, dt);
     ojo += ((enCasa ? 1.75 : 1) - ojo) * Math.min(1, dt * 2.5);      // el ojo se acostumbra a la penumbra
-    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); sombra();
-    renderer.render(escena, cam);
+    renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); calle.actualizar(cam, tt); sombra();
+    pintar();
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }
   }
