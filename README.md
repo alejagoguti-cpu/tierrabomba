@@ -13,7 +13,7 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 
 ## Qué se ve
 
-- **Casas**: 3.129, cada una sale de su huella (catastro de la tesis más OpenStreetMap) y se modela con geometría real: muros con zócalo, ventanas y puertas hundidas con jambas, marcos y alféizares, rejas de varilla, persianas y postigos de madera, aleros, cumbreras, y techos de zinc, teja o losa con parapeto. El color del techo es el que se ve desde el aire. La puerta mira a la vía más cercana y las paredes medianeras quedan ciegas. Muros, techos, zócalos, vías y suelo usan fotografías de materiales reales (texturas PBR). Los colores de pintura y el estilo de cada ventana son una interpretación (no hay fotos abiertas de las fachadas).
+- **Casas**: 3.129, cada una sale de su huella (catastro de la tesis más OpenStreetMap) y se modela con geometría real: muros con zócalo, ventanas y puertas hundidas con jambas, marcos y alféizares, rejas de varilla, persianas y postigos de madera, aleros, cumbreras, y techos de zinc, teja o losa con parapeto. Los techos llevan la foto real de cada casa: se recorta de la imagen satelital de Esri (nivel 19, unos 30 cm por píxel) y se proyecta sobre la cubierta, así que conservan sus manchas, láminas y sombras reales. La puerta mira a la vía más cercana y las paredes medianeras quedan ciegas. Muros, techos, zócalos, vías y suelo usan fotografías de materiales reales (texturas PBR). Los colores de pintura y el estilo de cada ventana son una interpretación (no hay fotos abiertas de las fachadas).
 - **Vegetación**: el bosque lejano usa imágenes de árboles escaneados; a menos de unos 50 m entran modelos 3D reales (Island Tree de Poly Haven) y palmas de coco modeladas en código, con sombra y brisa. Los árboles se colocan donde la imagen satelital muestra copa y junto a las casas.
 - **Mar**: color y espuma según la profundidad estimada.
 
@@ -42,5 +42,9 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 ```
 python3 scripts/descargar.py todo      # teselas satelitales, relieve y capas de OSM -> crudo/
 python3 scripts/preparar_suelo.py      # piezas de imagen, relieve y costa -> datos/
+python3 scripts/preparar_objetos.py    # casas, vías, muelles y árboles -> datos/
+python3 scripts/alinear_vias.py --aplicar   # calza las vías de OSM con las calles de la imagen
+python3 scripts/pbr.py                 # texturas PBR de Poly Haven -> g/pbr/
+python3 scripts/techos.py              # foto de cada techo (z19) -> g/techos.webp y campo "at" de casas.json (correr después de preparar_objetos)
 ```
 Probar en local: `python3 -m http.server 8000` desde esta carpeta.

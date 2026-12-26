@@ -17,8 +17,9 @@ function pintura(seed) { let r = rnd(seed, 1) * PESO; for (const p of PINTURA) {
 const srgb2lin = (c) => Math.pow(c, 2.2);
 
 class Acum {
-  constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.inf = []; }
-  v(p, n, uv, c, i) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.uv.push(uv[0], uv[1]); this.col.push(c[0], c[1], c[2]); this.inf.push(i[0], i[1], i[2], i[3]); }
+  constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.inf = []; this.uvr = []; this.roofUV = null; }
+  v(p, n, uv, c, i) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.uv.push(uv[0], uv[1]); this.col.push(c[0], c[1], c[2]); this.inf.push(i[0], i[1], i[2], i[3]);
+    if (this.roofUV && i[3] >= 10 && i[3] < 12.5) { const r = this.roofUV(p[0], p[2]); this.uvr.push(r[0], r[1]); } else this.uvr.push(0, 0); }
   tri(a, b, c, n, uva, uvb, uvc, col, inf) { this.v(a, n, uva, col, inf); this.v(b, n, uvb, col, inf); this.v(c, n, uvc, col, inf); }
   quad(a, b, c, d, n, ua, ub, uc, ud, col, inf) { this.tri(a, b, c, n, ua, ub, uc, col, inf); this.tri(a, c, d, n, ua, uc, ud, col, inf); }
   geom() {
@@ -28,6 +29,7 @@ class Acum {
     g.setAttribute('uvm', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aInfo', new THREE.Float32BufferAttribute(this.inf, 4));
+    g.setAttribute('uvr', new THREE.Float32BufferAttribute(this.uvr, 2));
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }
@@ -36,17 +38,17 @@ class Acum {
 // tipos de superficie (aInfo.w)
 const K = { MURO: 0, JAMBA: 1, VENTANA: 2, MARCO: 3, PUERTA: 4, ZINC: 10, TEJA: 11, LOSA: 12, CUMBRERA: 13, PLASTICO: 14 };
 
-export function materialCasas() {
+export function materialCasas(roofTex) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide });
   mat.customProgramCacheKey = () => 'casas-tb2';
   mat.onBeforeCompile = (sh) => {
-    unifPBR(sh);
+    unifPBR(sh); sh.uniforms.tRoof = { value: roofTex };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; attribute vec2 uvm; varying vec4 vInfo; varying vec2 vUvM; varying vec3 vWp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vUvM = uvm; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; attribute vec2 uvm; attribute vec2 uvr; varying vec4 vInfo; varying vec2 vUvM; varying vec3 vWp; varying vec2 vUvr;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vUvM = uvm; vUvr = uvr; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vInfo; varying vec2 vUvM; varying vec3 vWp;
+varying vec4 vInfo; varying vec2 vUvM; varying vec3 vWp; varying vec2 vUvr; uniform sampler2D tRoof;
 ${PBR_GLSL}
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -66,6 +68,7 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
   float aa = 1.0 - smoothstep(0.05, 0.5, fw);
   float kind = vInfo.w; float seed = vInfo.y; vec2 uv = vUvM;
   vec3 base = diffuseColor.rgb; vec3 col = base;
+  vec3 rf = texture2D(tRoof, vUvr).rgb; float hasR = step(0.0001, vUvr.x + vUvr.y);
   if (kind < 0.5) {
     float H = vInfo.z;
     int lyr = seed < 0.20 ? 2 : (seed < 0.62 ? 0 : 1);
@@ -143,6 +146,7 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
     col = mix(col, vec3(0.40, 0.19, 0.09) * (0.6 + 0.6 * fbm(uv * 5.0)), oxi * 0.5);
     float lap = 1.0 - smoothstep(0.0, 0.035, abs(fract(uv.y / 1.83)) * 1.83); col *= 1.0 - 0.30 * lap * aa;
     kM = mix(0.7, 0.15, oxi); kR = mix(clamp(tn.z, 0.3, 0.7), 0.75, oxi);
+    if (hasR > 0.5) { col = rf * 0.95 * clamp(mix(1.0, Ln, 0.18), 0.7, 1.35); kM = 0.10; kR = 0.72; nPert *= 0.35; }
   } else if (kind < 11.5) {
     vec2 tp = uv * 0.85 + seed * 3.0; vec3 tc = pC(4, tp); vec3 tn = pN(4, tp);
     float Ln = lumOf(tc) / uLumA[4];
@@ -150,12 +154,14 @@ float kR = 0.9, kM = 0.0; vec3 nPert = vec3(0.0);
     vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 0.9 * aa;
     col = mix(col, vec3(0.14, 0.20, 0.09), smoothstep(0.62, 0.8, fbm(uv * 2.2 + 7.0)) * 0.55);
     kR = clamp(tn.z * 1.1, 0.55, 1.0);
+    if (hasR > 0.5) { col = rf * 0.95 * clamp(mix(1.0, Ln, 0.18), 0.7, 1.35); nPert *= 0.5; }
   } else if (kind < 12.5) {
     vec2 tp = vWp.xz * 0.45 + seed * 11.0; vec3 tc = pC(5, tp); vec3 tn = pN(5, tp);
     float Ln = lumOf(tc) / uLumA[5];
     col = base * clamp(Ln, 0.35, 1.8);
     col = mix(col, vec3(0.11, 0.15, 0.08), smoothstep(0.58, 0.8, fbm(vWp.xz * 0.8 + 3.0)) * 0.45);
     vec2 nm = tn.xy * 2.0 - 1.0; nPert += (T * nm.x + B * nm.y) * 0.4 * aa; kR = clamp(tn.z * 1.1, 0.6, 1.0);
+    if (hasR > 0.5) { col = rf * 0.95 * clamp(mix(1.0, Ln, 0.18), 0.7, 1.35); nPert *= 0.5; }
   } else if (kind < 13.5) {
     vec3 tc = pC(5, uv * 2.0); col = base * clamp(lumOf(tc) / uLumA[5], 0.4, 1.6); kM = 0.15; kR = 0.7;
   } else { col = base * (0.85 + 0.2 * fbm(uv * 6.0)); kR = 0.4; }
@@ -192,7 +198,8 @@ function dentro(pts, x, z) { let c = false; for (let i = 0, j = pts.length - 1; 
 export class Casas {
   constructor(escena, datos, vias) {
     this.escena = escena; this.lista = [];
-    this.material = materialCasas();
+    this.roofTex = new THREE.TextureLoader().load('g/techos.webp'); this.roofTex.colorSpace = THREE.SRGBColorSpace; this.roofTex.flipY = false; this.roofTex.anisotropy = 8; this.roofTex.generateMipmaps = true; this.roofTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.material = materialCasas(this.roofTex);
     const m = G.meta, S = m.pieza * m.mpp;
     // normalizar huellas
     for (let i = 0; i < datos.length; i++) {
@@ -200,7 +207,7 @@ export class Casas {
       for (let k = 0; k < d.p.length; k += 2) pts.push([d.p[k] / 10, d.p[k + 1] / 10]);
       if (area(pts) < 0) pts.reverse();
       if (Math.abs(area(pts)) < 6) continue;
-      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)) });
+      this.lista.push({ i, pts, col: d.c, sd: d.s, ar: Math.abs(area(pts)), at: d.at || null });
     }
     // indice espacial de huellas y de vias
     this.celda = 40; this.idx = new Map(); this.vp = new Map();
@@ -266,6 +273,12 @@ export class Casas {
   }
 
   construir(c, A) {
+    const at = c.at;
+    A.roofUV = at ? (x, z) => [(at[0] + Math.min(0.98, Math.max(0.02, (x - at[4]) / at[6])) * at[2]) / 4096, (at[1] + Math.min(0.98, Math.max(0.02, (z - at[5]) / at[7])) * at[3]) / 4096] : null;
+    this.construir0(c, A); A.roofUV = null;
+  }
+
+  construir0(c, A) {
     const pts = c.pts, n = pts.length, seed = c.i + 1;
     const gy = pts.map(([x, z]) => alturaEn(x, z));
     const piso = Math.max(Math.max(...gy), 0.3) + 0.22;                 // nivel del piso terminado
@@ -391,12 +404,13 @@ export class Casas {
     const pt = (u, v, y) => [cx + ex[0] * u + ez[0] * v, y, cz + ex[1] * u + ez[1] * v];
     const inf = [1, rnd(seed, 43), 1, tipo];
     const largo = Math.hypot(HV, ridge - ye);
+    const bajo = (p) => [p[0], p[1] - 0.07, p[2]];   // la cara inferior del alero va unos cm por debajo para no pelear con la cubierta
     for (const s of [-1, 1]) {
       const a = pt(-HU, 0, ridge), b = pt(HU, 0, ridge), c2 = pt(HU, s * HV, ye), d = pt(-HU, s * HV, ye);
       const nx = ez[0] * s * slope, nz = ez[1] * s * slope; const nl = Math.hypot(nx, 1, nz);
       A.quad(a, b, c2, d, [nx / nl, 1 / nl, nz / nl], [0, 0], [2 * HU, 0], [2 * HU, largo], [0, largo], col, inf);
       // cara inferior (alero visto desde abajo)
-      A.quad(d, c2, b, a, [-nx / nl, -1 / nl, -nz / nl], [0, largo], [2 * HU, largo], [2 * HU, 0], [0, 0], [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5], [1, rnd(seed, 44), 1, K.CUMBRERA]);
+      A.quad(bajo(d), bajo(c2), bajo(b), bajo(a), [-nx / nl, -1 / nl, -nz / nl], [0, largo], [2 * HU, largo], [2 * HU, 0], [0, 0], [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5], [1, rnd(seed, 44), 1, K.CUMBRERA]);
       // canto del alero
       const e0 = pt(-HU, s * HV, ye), e1 = pt(HU, s * HV, ye), e2 = pt(HU, s * HV, ye - 0.09), e3 = pt(-HU, s * HV, ye - 0.09);
       A.quad(e0, e1, e2, e3, [ez[0] * s, 0, ez[1] * s], [0, 0], [1, 0], [1, 1], [0, 1], [0.42, 0.33, 0.24], [1, sPint, 1, K.CUMBRERA]);
