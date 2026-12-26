@@ -1,3 +1,4 @@
+import { MOVIL, soltar } from './movil.js';
 import * as THREE from 'three';
 import { G, alturaEn } from './geo.js';
 import { PBR_GLSL, unifPBR } from './pbr.js';
@@ -12,7 +13,7 @@ export class Terreno {
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const m = G.meta;
     this.S = m.pieza * m.mpp;                    // lado de una pieza (m)
-    const N = 256, step = m.pieza / N;           // 8 px
+    const N = MOVIL ? 128 : 256, step = m.pieza / N;
     // topologia comun
     const idx = new Uint32Array(N * N * 6); let k = 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -110,6 +111,7 @@ normal = normalize(normal + (viewMatrix * vec4(nmT.x, 0.0, nmT.y, 0.0)).xyz * 0.
     g.setIndex(this.idx);
     g.computeBoundingSphere(); g.computeBoundingBox();
     const tex = this.textura(`datos/sat/b${pi}${pj}.webp`);
+    soltar(g);
     const malla = new THREE.Mesh(g, this.material(tex));
     malla.receiveShadow = true; malla.matrixAutoUpdate = false;
     const cx = x0 + S / 2, cz = z0 + S / 2;
@@ -117,7 +119,10 @@ normal = normalize(normal + (viewMatrix * vec4(nmT.x, 0.0, nmT.y, 0.0)).xyz * 0.
   }
 
   textura(url, cb) {
-    const t = this.cargador.load(url, cb);
+    const t = this.cargador.load(url, (x) => {
+      if (MOVIL) { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(x.image, 0, 0, 256, 256); x.image = c; x.needsUpdate = true; }
+      if (cb) cb(x);
+    });
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.aniso; t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.flipY = true;
     return t;
@@ -129,7 +134,7 @@ normal = normalize(normal + (viewMatrix * vec4(nmT.x, 0.0, nmT.y, 0.0)).xyz * 0.
     const ancho = cam.position.y < 600 ? 1700 : cam.position.y < 2500 ? 1900 : 1200;
     for (const p of this.piezas) {
       const dx = Math.max(Math.abs(cam.position.x - p.cx) - this.S / 2, 0), dz = Math.max(Math.abs(cam.position.z - p.cz) - this.S / 2, 0);
-      const cerca = Math.hypot(dx, dz) < ancho && cam.position.y < 3000;
+      const cerca = !MOVIL && Math.hypot(dx, dz) < ancho && cam.position.y < 3000;
       if (cerca && !p.alta && !p.cargando && this.cuantasCargando() < 2) {
         p.cargando = true;
         const t = this.textura(`datos/sat/a${p.pi}${p.pj}.webp`, () => {

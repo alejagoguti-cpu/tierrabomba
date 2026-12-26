@@ -14,8 +14,8 @@ export class Controles {
     this.anim = null; this.ray = new THREE.Raycaster();
     this.colision = null;                      // funcion (x,z,nx,nz)->[x,z] puesta por el mundo
     this.piso = null;                          // funcion (x,z)-> altura del piso dentro de una casa, o null
-    this.nombres = { wasd: 0 };
-    this._eventos();
+    this.palanca = [0, 0];                    // pantalla táctil: [lado, adelante] entre -1 y 1
+    this._eventos(); this._palanca();
   }
 
   _eventos() {
@@ -54,6 +54,20 @@ export class Controles {
     addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; this.teclas.add(e.code); if (e.code === 'KeyV') this.alternar(); });
     addEventListener('keyup', e => this.teclas.delete(e.code));
     addEventListener('blur', () => this.teclas.clear());
+  }
+
+  _palanca() {
+    if (!navigator.maxTouchPoints) return;
+    const base = document.createElement('div'), pomo = document.createElement('div'); base.id = 'palanca'; base.appendChild(pomo); document.body.appendChild(base);
+    let dedo = null;
+    const mover = (e) => {
+      const r = base.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+      this.palanca = [x, -y]; pomo.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
+    };
+    const soltar = () => { dedo = null; this.palanca = [0, 0]; pomo.style.transform = ''; };
+    base.addEventListener('pointerdown', (e) => { dedo = e.pointerId; base.setPointerCapture(dedo); mover(e); });
+    base.addEventListener('pointermove', (e) => { if (e.pointerId === dedo) mover(e); });
+    base.addEventListener('pointerup', soltar); base.addEventListener('pointercancel', soltar);
   }
 
   panear(dx, dy) {
@@ -117,8 +131,9 @@ export class Controles {
       this.yaw = an.a.yaw + (an.b.yaw - an.a.yaw) * e; this.pitch = an.a.pitch + (an.b.pitch - an.a.pitch) * e;
       if (an.k >= 1) this.anim = null;
     }
-    const fw = (T.has('KeyW') || T.has('ArrowUp') ? 1 : 0) - (T.has('KeyS') || T.has('ArrowDown') ? 1 : 0);
-    const dr = (T.has('KeyD') || T.has('ArrowRight') ? 1 : 0) - (T.has('KeyA') || T.has('ArrowLeft') ? 1 : 0);
+    let fw = (T.has('KeyW') || T.has('ArrowUp') ? 1 : 0) - (T.has('KeyS') || T.has('ArrowDown') ? 1 : 0);
+    let dr = (T.has('KeyD') || T.has('ArrowRight') ? 1 : 0) - (T.has('KeyA') || T.has('ArrowLeft') ? 1 : 0);
+    if (this.modo === 'caminar' && (this.palanca[0] || this.palanca[1])) { dr = this.palanca[0]; fw = this.palanca[1]; }
     if (this.modo === 'caminar') {
       const turbo = T.has('ShiftLeft') || T.has('ShiftRight');
       const rapido = T.has('KeyT');
@@ -126,7 +141,7 @@ export class Controles {
       const v = bajoTecho ? (turbo ? 3.4 : 2.1) : rapido ? 60 : turbo ? 9 : 3.8;
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       let mx = (fx * fw + rx * dr), mz = (fz * fw + rz * dr); const l = Math.hypot(mx, mz) || 1;
-      let nx = this.pos.x + (mx / l) * v * dt * (fw || dr ? 1 : 0), nz = this.pos.z + (mz / l) * v * dt * (fw || dr ? 1 : 0);
+      let nx = this.pos.x + (mx / l) * v * dt * Math.min(1, Math.hypot(fw, dr)), nz = this.pos.z + (mz / l) * v * dt * Math.min(1, Math.hypot(fw, dr));
       if (this.colision) [nx, nz] = this.colision(this.pos.x, this.pos.z, nx, nz);
       // no se camina mar adentro (el agua llega al pecho)
       if (alturaEn(nx, nz) > -1.0) { this.pos.x = nx; this.pos.z = nz; }

@@ -1,3 +1,4 @@
+import { MOVIL } from './movil.js';
 import * as THREE from 'three';
 
 // Texturas PBR fotograficas (Poly Haven, CC0) en dos arreglos de texturas:
@@ -17,7 +18,7 @@ export function cargarPBR() {
   if (PBR.listo) return PBR.listo;
   PBR.listo = (async () => {
     const meta = await (await fetch('g/pbr/meta.json')).json();
-    const N = 1024, n = meta.sets.length, capa = N * N * 4;
+    const N = MOVIL ? 384 : 1024, n = meta.sets.length, capa = N * N * 4;
     const dc = new Uint8Array(capa * n), dn = new Uint8Array(capa * n);
     const cargar = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('textura ' + u)); i.src = u; });
     const volcar = (img, dst, k) => {
@@ -34,7 +35,7 @@ export function cargarPBR() {
       const t = new THREE.DataArrayTexture(data, N, N, n);
       t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.generateMipmaps = true;
       t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t;
+      t.anisotropy = MOVIL ? 2 : 8; t.onUpdate = () => { t.image.data = null; }; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t;
     };
     PBR.tC = mk(dc, true); PBR.tN = mk(dn, false);
     PBR.lum = new Float32Array(32).fill(0.2); meta.lum.forEach((v, i) => { PBR.lum[i] = v; });

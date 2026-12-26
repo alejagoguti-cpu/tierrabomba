@@ -1,3 +1,4 @@
+import { MOVIL, soltar } from './movil.js';
 import * as THREE from 'three';
 import { G, alturaEn, aEscena } from './geo.js';
 import { PBR_GLSL, unifPBR } from './pbr.js';
@@ -14,6 +15,8 @@ const PINTURA = [   // colores vivos como en las fotos de Bocachica
 const PESO = PINTURA.reduce((a, p) => a + p[3], 0);
 function pintura(seed) { let r = rnd(seed, 1) * PESO; for (const p of PINTURA) { r -= p[3]; if (r <= 0) return p; } return PINTURA[6]; }
 const srgb2lin = (c) => Math.pow(c, 2.2);
+
+const CUADRO = MOVIL ? 80 : 160;
 
 class Acum {
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.inf = []; this.uvr = []; this.roofUV = null; }
@@ -261,22 +264,40 @@ export class Casas {
     const grupos = new Map(); this.cuadros = [];
     for (const c of this.lista) {
       c.abierta = true;
-      const k = Math.floor(c.pts[0][0] / 160) + ',' + Math.floor(c.pts[0][1] / 160);
+      const k = Math.floor(c.pts[0][0] / CUADRO) + ',' + Math.floor(c.pts[0][1] / CUADRO);
       if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c);
     }
     this.mallas = [];
     for (const lista of grupos.values()) {
-      const ac = new Acum(); for (const c of lista) this.construir(c, ac);
+      const ac = new Acum(); for (const c of lista) MOVIL ? this.sencilla(c, ac) : this.construir(c, ac);
       const me = this.malla(ac);
       const x = lista.reduce((a, c) => a + c.pts[0][0], 0) / lista.length, z = lista.reduce((a, c) => a + c.pts[0][1], 0) / lista.length;
       this.cuadros.push({ lista, x, z, lejos: me, cerca: null });
     }
-    let tris = 0; this.mallas.forEach(me => tris += me.geometry.attributes.position.count / 3);
+    let tris = 0; this.mallas.forEach(me => tris += me.userData.tris);
     this.triangulos = tris;
   }
 
+  // caja con dos aguas, del color visto desde el aire: lo que se ve de lejos en el celular
+  sencilla(c, A) {
+    const seed = c.i + 1, r = orientada(c.pts), { ex, ez, hu, hv, cx, cz } = r;
+    const piso = Math.max(...c.pts.map(([x, z]) => alturaEn(x, z)), 0.3) + 0.22, h = c.pisos === 2 ? 5.35 : 2.6, o = 0.3;
+    const pt = (u, v, y) => [cx + ex[0] * u + ez[0] * v, y, cz + ex[1] * u + ez[1] * v];
+    const pintado = pintura(seed), paint = c.color || [0, 1, 2].map(k => srgb2lin(pintado[k] * 0.7 + 0.15));
+    for (const [a, b, n] of [[[-1, -1], [1, -1], [-ez[0], 0, -ez[1]]], [[1, -1], [1, 1], [ex[0], 0, ex[1]]], [[1, 1], [-1, 1], [ez[0], 0, ez[1]]], [[-1, 1], [-1, -1], [-ex[0], 0, -ex[1]]]]) {
+      const L = Math.hypot((b[0] - a[0]) * hu, (b[1] - a[1]) * hv), w = [L, rnd(seed, 4), h, K.MURO];
+      A.quad(pt(a[0] * hu, a[1] * hv, piso - 0.5), pt(b[0] * hu, b[1] * hv, piso - 0.5), pt(b[0] * hu, b[1] * hv, piso + h), pt(a[0] * hu, a[1] * hv, piso + h), n, [0, -0.5], [L, -0.5], [L, h], [0, h], paint, w);
+    }
+    if (c.tec === 'x') return;
+    const inf = [1, rnd(seed, 1), { g: 2, z: 3, w: 4, r: 5, a: 6, v: 7, m: 8 }[c.tec] || 2, K.ZINC], alto = piso + h + hv * 0.25 + 0.05;
+    for (const s of [-1, 1]) {
+      const nl = Math.hypot(0.25, 1), n = [ez[0] * s * 0.25 / nl, 1 / nl, ez[1] * s * 0.25 / nl];
+      A.quad(pt(-hu - o, 0, alto), pt(hu + o, 0, alto), pt(hu + o, s * (hv + o), piso + h - 0.02), pt(-hu - o, s * (hv + o), piso + h - 0.02), n, [0, 0], [2 * hu, 0], [2 * hu, hv], [0, hv], [1, 1, 1], inf);
+    }
+  }
+
   malla(ac) {
-    const me = new THREE.Mesh(ac.geom(), this.material); me.castShadow = true; me.receiveShadow = true; me.matrixAutoUpdate = false;
+    const me = new THREE.Mesh(soltar(ac.geom()), this.material); me.userData.tris = ac.pos.length / 9; me.castShadow = true; me.receiveShadow = true; me.matrixAutoUpdate = false;
     this.escena.add(me); this.mallas.push(me); return me;
   }
 
@@ -285,11 +306,11 @@ export class Casas {
     let hecho = false;
     for (const q of this.cuadros) {
       const d = Math.hypot(q.x - cam.position.x, cam.position.y, q.z - cam.position.z);
-      if (d < 150 && !q.cerca && !hecho) {
-        const ac = new Acum(); ac.detalle = true;
-        for (const c of q.lista) { const int = c.int, sobre = c.sobre; c.sobre = []; this.construir(c, ac); c.int = int; c.sobre = sobre; }
+      if (d < (MOVIL ? 90 : 150) && !q.cerca && !hecho) {
+        const ac = new Acum(); ac.detalle = !MOVIL;
+        for (const c of q.lista) { const int = c.int, sobre = c.sobre; c.sobre = []; this.construir(c, ac); if (int) { c.int = int; c.sobre = sobre; } }
         q.cerca = this.malla(ac); q.lejos.visible = false; hecho = true;
-      } else if (d > 240 && q.cerca) {
+      } else if (d > (MOVIL ? 130 : 240) && q.cerca) {
         this.escena.remove(q.cerca); q.cerca.geometry.dispose(); this.mallas.splice(this.mallas.indexOf(q.cerca), 1); q.cerca = null; q.lejos.visible = true;
       }
     }

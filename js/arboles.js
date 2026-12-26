@@ -1,3 +1,4 @@
+import { MOVIL } from './movil.js';
 import * as THREE from 'three';
 import { G, alturaEn } from './geo.js';
 import { crearPalma, materialesPalma } from './palma.js';
@@ -5,8 +6,8 @@ import { crearArbol, materialHojas } from './arbol.js';
 
 const TALLA = [9.5, 8.5, 6.5];           // alto base (m) de isla, palma, seco
 const CERCA = 52;                         // por debajo de esta distancia el sprite deja paso al modelo 3D
-const MAX3D = 700;
-const PALMAS3D = 170;
+const MAX3D = MOVIL ? 90 : 700;
+const PALMAS3D = MOVIL ? 55 : 170;
 
 // Bosque lejano: sprites con el follaje de los modelos escaneados (siempre de cara a la camara en el eje vertical).
 // Bosque cercano: modelos 3D reales (island_tree de Poly Haven, CC0) e instancias con sombra.
@@ -123,7 +124,7 @@ export class Arboles {
     const mats = materialesPalma(this.uTime);
     for (let v = 0; v < 3; v++) {
       const p = crearPalma(v + 1);
-      const mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, 260); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.escena.add(im); return im; };
+      const mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, MOVIL ? 50 : 260); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.escena.add(im); return im; };
       this.palmas.push({ alto: p.alto, insts: [mk(p.tronco, mats.tr), mk(p.frondas, mats.fr), mk(p.nuts, mats.nu)] });
     }
     this.u.uSeco3d.value.set(1, 1, 1);
@@ -153,7 +154,7 @@ export class Arboles {
         for (const i of L) {
           const tipo = Math.floor(p.inf[i * 2] / 4);
           const d = Math.hypot(p.pos[i * 3] - cx, p.pos[i * 3 + 2] - cz);
-          if (tipo === 1) { if (d < PALMAS3D) candP.push([d, p, i]); } else if (d < 70) cand.push([d, p, i]);
+          if (tipo === 1) { if (d < PALMAS3D) candP.push([d, p, i]); } else if (d < (MOVIL ? 45 : 70)) cand.push([d, p, i]);
         }
       }
     }
@@ -171,12 +172,12 @@ export class Arboles {
     }
     this.modelos.forEach((m, k) => m.insts.forEach(im => { im.count = cuenta[k]; im.instanceMatrix.needsUpdate = true; }));
     // palmas
-    candP.sort((a, b) => a[0] - b[0]); if (candP.length > 600) candP.length = 600;
+    candP.sort((a, b) => a[0] - b[0]); if (candP.length > (MOVIL ? 120 : 600)) candP.length = MOVIL ? 120 : 600;
     const cp = [0, 0, 0];
     for (const [, p, i] of candP) {
       const info = p.inf[i * 2], v = (info % 4) % 3, mod = this.palmas[v], f = (TALLA[1] * p.inf[i * 2 + 1]) / mod.alto;
       q.setFromAxisAngle(eje, (p.pos[i * 3] * 3.7 + p.pos[i * 3 + 2] * 5.1) % 6.283); s.set(f, f, f); pos.set(p.pos[i * 3], p.pos[i * 3 + 1] + 0.2, p.pos[i * 3 + 2]); M.compose(pos, q, s);
-      if (cp[v] >= 260) continue; const n = cp[v]++; mod.insts.forEach(im => im.setMatrixAt(n, M));
+      if (cp[v] >= (MOVIL ? 50 : 260)) continue; const n = cp[v]++; mod.insts.forEach(im => im.setMatrixAt(n, M));
     }
     this.palmas.forEach((m, k) => m.insts.forEach(im => { im.count = cp[k]; im.instanceMatrix.needsUpdate = true; }));
   }

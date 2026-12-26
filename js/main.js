@@ -18,6 +18,7 @@ import { Lanchas } from './lanchas.js';
 import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
 import { cargarPBR } from './pbr.js';
+import { MOVIL, achicar } from './movil.js';
 
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
@@ -41,12 +42,12 @@ async function iniciar() {
   dice('Cargando materiales…');
   await cargarPBR();
   const canvas = $('#c');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : 1.5));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOVIL, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.25 : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !MOVIL; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const escena = new THREE.Scene();
   // acabado de Unicentro (sombra en rincones, resplandor, revelado fílmico y nitidez), solo a pie
@@ -121,7 +122,8 @@ async function iniciar() {
   const calle = new Calle(escena, casas, viasD);
   vias.andenes(calle.zx, calle.zz, calle.R);
   const vida = new Vida(escena, casas, viasD);
-  arboles.agregar(sembrarMonte(casas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z)));
+  const monte = sembrarMonte(casas, viasD, (x, z) => fuertes.contiene(x, z) || ocupaCano(x, z));
+  arboles.agregar(MOVIL ? monte.filter((_, i) => i % 2 === 0) : monte);
   const muellesD = await (await fetch('datos/muelles.json')).json();
   const lanchas = new Lanchas(escena, casas, muellesD, (x, z) => fuertes.contiene(x, z));
   const mundoObj = { fuertes, vida, calle, interiores, vias, arboles, casas, escena, cam, renderer, terreno, agua, ctl, mundo, luzSol, ponerSol, G };
@@ -137,7 +139,7 @@ async function iniciar() {
     luzSol.target.position.set(fx, Math.max(alturaEn(fx, fz), 0), fz); luzSol.target.updateMatrixWorld();
   }
 
-  const pintar = () => { if (ctl.modo === 'caminar' && !q.has('plano')) { acabado.U.uExp.value = renderer.toneMappingExposure * 2.15; acabado.dibujar(escena, cam); renderer.setRenderTarget(null); } else renderer.render(escena, cam); };
+  const pintar = () => { if (ctl.modo === 'caminar' && !MOVIL && !q.has('plano')) { acabado.U.uExp.value = renderer.toneMappingExposure * 2.15; acabado.dibujar(escena, cam); renderer.setRenderTarget(null); } else renderer.render(escena, cam); };
 
   // vista inicial
   const [lx, lz] = aEscena(LUGARES[0][1], LUGARES[0][2]);
@@ -172,7 +174,8 @@ async function iniciar() {
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, fuertes.suelo(cam.position.x, cam.position.z) ?? alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }
   }
-  renderer.setAnimationLoop(() => cuadro());
+  let revisa = 0;
+  renderer.setAnimationLoop(() => { cuadro(); if (MOVIL && ++revisa % 45 === 1) achicar(escena); });
   window.__visor = {
     M: mundoObj, cuadro, lanchas,
     poner(ojo, mira) { ctl.anim = null; ctl.modo = 'vuelo'; const o = new THREE.Vector3(...ojo), m = new THREE.Vector3(...mira); ctl.t.copy(m); const d = o.clone().sub(m); ctl.dist = d.length(); ctl.yaw = Math.atan2(d.x, d.z); ctl.pitch = Math.asin(d.y / ctl.dist); },
