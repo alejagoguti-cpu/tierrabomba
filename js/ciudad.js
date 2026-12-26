@@ -19,5 +19,8 @@ export async function cargarCiudad(escena) {
     g.rotateY(giro); g.translate(x, Math.max(alturaEn(x, z), 0.5) + h / 2 - 0.5, z); G[tono].push(g);
     const r = new THREE.BoxGeometry(L * 0.3, 4, W * 0.4); r.rotateY(giro); r.translate(x, Math.max(alturaEn(x, z), 0.5) + h + 1.4, z); G[tono].push(r);
   }
-  G.forEach((g, i) => { if (!g.length) return; const me = new THREE.Mesh(mergeGeometries(g), mats[i]); me.matrixAutoUpdate = false; escena.add(me); });
+  const grupo = new THREE.Group(); escena.add(grupo);
+  G.forEach((g, i) => { if (!g.length) return; const me = new THREE.Mesh(mergeGeometries(g), mats[i]); me.matrixAutoUpdate = false; grupo.add(me); });
+  // Cartagena solo se ve desde abajo y de cerca: en el mapa no hay tierra donde apoyarla
+  return (cam) => { grupo.visible = cam.position.y < 900; };
 }

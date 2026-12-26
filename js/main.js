@@ -15,12 +15,14 @@ import { Pueblo, ocupaPueblo, obrasPueblo } from './pueblo.js';
 import { estudiantes } from './colegio.js';
 import { separar } from './separar.js';
 import { cargarCiudad } from './ciudad.js';
+import { construirBocachica } from './bocachica.js';
 import { preparar, construir, enSitio, SITIOS } from './equip.js';
 import { Vida } from './vida.js';
 import { sembrarMonte } from './monte.js';
 import { Lanchas } from './lanchas.js';
 import { Acabado } from './post.js';
 import { Arboles } from './arboles.js';
+import { PUNTOS, crearRotulos } from './rotulos.js';
 import { cargarPBR } from './pbr.js';
 import { MOVIL, achicar } from './movil.js';
 
@@ -29,13 +31,10 @@ const q = new URLSearchParams(location.search);
 const estado = $('#carga');
 const dice = (t) => { if (estado) estado.textContent = t; };
 
+// vista de toda la isla (norte arriba) y los cinco lugares principales
 const LUGARES = [
-  ['Toda la isla', -75.5665, 10.3385, 9000, 0.9, 0.62],
-  ['Bocachica', -75.5818, 10.3198, 900, 0.5, 0.45],
-  ['Punta del Fuerte (aire)', -75.5810, 10.3192, 420, 0.9, 0.4],
-  ['Caño del Oro', -75.5500, 10.3375, 900, 2.2, 0.45],
-  ['Punta Arena', -75.5389, 10.3585, 1000, 2.6, 0.45],
-  ['Humedal y manglar del norte', -75.5780, 10.3810, 1600, 0.2, 0.55],
+  ['Toda la isla', 100, -1350, innerWidth < innerHeight ? 13500 : 8600, 0, 0.98, true],
+  ...PUNTOS.map(([n, x, z, d, yaw, pitch]) => [n, x, z, d, yaw, pitch, true]),
 ];
 
 async function iniciar() {
@@ -95,14 +94,14 @@ async function iniciar() {
     hemi.intensity = 0.1 + 0.35 * dia;
     const giro = 0.595 - Math.atan2(sunV.z, sunV.x);              // el sol de la foto queda donde va el de verdad
     escena.backgroundRotation.set(0, giro, 0); escena.environmentRotation.set(0, giro, 0);
-    escena.backgroundIntensity = 0.12 + 0.95 * dia; escena.environmentIntensity = 0.14 + 0.98 * dia;
+    escena.backgroundIntensity = 0.15 + 1.35 * dia; escena.environmentIntensity = 0.14 + 0.98 * dia;
     escena.fog.color.setRGB(0.60 * dia + 0.02, 0.64 * dia + 0.03, 0.68 * dia + 0.05);
     renderer.toneMappingExposure = 0.30 + 0.20 * dia; luzSol.userData.exp = renderer.toneMappingExposure;
   }
   ponerSol();
 
   dice('Armando el relieve…');
-  const terreno = new Terreno(escena, renderer);
+  const terreno = new Terreno(escena, renderer, calc.casas);
   const agua = new Agua(escena);
   dice('Levantando las casas…');
   const [casasD, viasD] = await Promise.all([fetch('datos/casas.json').then(r => r.json()), fetch('datos/vias.json').then(r => r.json())]);
@@ -120,7 +119,8 @@ async function iniciar() {
   const verSitios = construir(escena, casas);
   const cano = new Cano(escena); casas.bardas.push(...cano.muros);
   const pueblo = new Pueblo(escena); casas.bardas.push(...pueblo.muros);
-  await cargarCiudad(escena);
+  const verCiudad = await cargarCiudad(escena);
+  construirBocachica(escena);
   casas.bardas.push(...fuertes.muros); fuertes.muros = { push: (m) => casas.bardas.push(m) };
   const vias = new Vias(escena, viasD, casas);
   const arboles = new Arboles(escena, renderer, { sol: luzSol, hemi });
@@ -139,7 +139,8 @@ async function iniciar() {
   [[-1045, -4772], [-1036, -4765], [-1031, -4770], [-1050, -4763], [-1072, -4753], [-1067, -4748], [-1076, -4747]].forEach(([x, z], i) => vida.agregar(x, z, i % 2 ? 'Female_Child_01' : 'Male_Child_02', i * 1.7, false));
   [[-857, -4554, 'Male_Adult_04'], [-852, -4553, 'Female_Adult_07'], [-830, -4562.5, 'Male_Adult_18'], [-805, -4566.3, 'Female_Adult_14']].forEach(([x, z, m], i) => vida.agregar(x, z, m, i * 2.1, false));
   const monte = sembrarMonte(casas, viasD, (x, z) => enPunta(x, z) || fuertes.contiene(x, z) || ocupaCano(x, z) || ocupaPueblo(x, z));
-  const todosArb = monte.concat(arbPunta.filter(a => alturaEn(a[0], a[1]) > 0.7 && !ocupaPueblo(a[0], a[1]) && !enSitio(a[0], a[1])));
+  const enBocachica = (a) => a[0] > -1700 && a[0] < -850 && a[1] > 950 && a[1] < 1800;
+  const todosArb = monte.filter((a, i) => !enBocachica(a) || i % 3 === 0).concat(arbPunta.filter(a => alturaEn(a[0], a[1]) > 0.7 && !ocupaPueblo(a[0], a[1]) && !enSitio(a[0], a[1])));
   arboles.agregar(MOVIL ? todosArb.filter((_, i) => i % 2 === 0) : todosArb);
   const muellesD = await (await fetch('datos/muelles.json')).json();
   const lanchas = new Lanchas(escena, casas, muellesD, (x, z) => fuertes.contiene(x, z));
@@ -159,8 +160,8 @@ async function iniciar() {
   const pintar = () => { if (ctl.modo === 'caminar' && !MOVIL && !q.has('plano')) { acabado.U.uExp.value = renderer.toneMappingExposure * 2.15; acabado.dibujar(escena, cam); renderer.setRenderTarget(null); } else renderer.render(escena, cam); };
 
   // vista inicial
-  const [lx, lz] = aEscena(LUGARES[0][1], LUGARES[0][2]);
-  ctl.t.set(lx, 0, lz); ctl.dist = 12500; ctl.yaw = 0.55; ctl.pitch = 0.55;
+  ctl.t.set(LUGARES[0][1], 0, LUGARES[0][2]); [ctl.dist, ctl.yaw, ctl.pitch] = LUGARES[0].slice(3, 6);
+  const rotulos = crearRotulos(ctl, cam);
   if (q.has('v')) { const L = LUGARES[+q.get('v')]; const [x, z] = L[6] ? [L[1], L[2]] : aEscena(L[1], L[2]); ctl.t.set(x, 0, z); ctl.dist = L[3]; ctl.yaw = L[4]; ctl.pitch = L[5]; }
 
   // interfaz
@@ -193,6 +194,7 @@ async function iniciar() {
     renderer.toneMappingExposure = luzSol.userData.exp * ojo; agua.actualizar(tt, cam); arboles.actualizar(cam, dt); casas.actualizar(cam, ctl.modo === 'caminar'); verSitios(cam); fuertes.actualizar(cam); cano.actualizar(cam); lanchas.actualizar(tt, cam); calle.actualizar(cam, tt); vida.actualizar(cam, dt, ctl.modo === 'caminar'); sombra();
     // en el celular las sombras se recalculan solo cuando la cámara se ha movido
     if (MOVIL && (cam.position.distanceTo(ultimaSombra) > Math.max(4, cam.position.y * 0.05) || ++cuentaSombra > 40)) { renderer.shadowMap.needsUpdate = true; ultimaSombra.copy(cam.position); cuentaSombra = 0; }
+    rotulos(); verCiudad(cam);
     pintar();
     $('#info').textContent = ctl.modo === 'caminar' ? `A pie · ${Math.max(0, fuertes.suelo(cam.position.x, cam.position.z) ?? alturaEn(cam.position.x, cam.position.z)).toFixed(0)} m s. n. m.` : `Vuelo · ${(cam.position.y).toFixed(0)} m de altura`;
     if (!ya && terreno.listo()) { ya = true; document.body.classList.add('listo'); }

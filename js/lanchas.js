@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { alturaEn } from './geo.js';
 import { MOVIL } from './movil.js';
+import { lanchasBC } from './bocachica.js';
 
 const azar = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const tinta = (g, c) => { const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
@@ -125,7 +126,7 @@ export class Lanchas {
         else if (h > 0.0 && h < 0.9 && (mx || mz) && !casas.ocupado(x, z, null) && !casas.ocupado(x + 3, z, null) && !casas.ocupado(x - 3, z, null) && azar(s, 3) < 0.3) arena.push([x, z, rumbo + (azar(s, 4) - 0.5) * 0.5, s]);
       }
     }
-    const lista = [...agua.slice(0, MOVIL ? 45 : 420), ...arena.slice(0, MOVIL ? 25 : 260)], mats = fibra();
+    const lista = [...lanchasBC(), ...agua.slice(0, MOVIL ? 45 : 420), ...arena.slice(0, MOVIL ? 25 : 260)], mats = fibra();
     this.mallas = []; this.flota = [];
     for (let v = 0; v < 6; v++) {
       const mias = lista.filter(o => Math.floor(azar(o[3], 9) * 6) === v); if (!mias.length) continue;

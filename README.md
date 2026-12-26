@@ -64,3 +64,4 @@ Probar en local: `python3 -m http.server 8000` desde esta carpeta.
 - Corteza: Poly Haven bark_brown_02 (CC0).
 - Silueta de Cartagena: huellas aproximadas y alturas estimadas.
 - Cielo: Poly Haven kloofendal_overcast_puresky; suelo: gravel_ground_01 (CC0).
+- Vista de Bocachica y del mapa: rótulos, rompeolas, muelles y edificios del fondo aproximados.

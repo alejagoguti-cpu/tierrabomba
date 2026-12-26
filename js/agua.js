@@ -16,7 +16,7 @@ export class Agua {
       uK: { value: 1 / (gw * m.cell * m.mpp) }, uC: { value: (m.w / 2) / (gw * m.cell) },
       uKz: { value: 1 / (gh * m.cell * m.mpp) }, uCz: { value: (m.h / 2) / (gh * m.cell) },
     };
-    const mat = new THREE.MeshStandardMaterial({ color: 0x3d4a40, roughness: 0.2, metalness: 0.0, transparent: true, envMapIntensity: 0.75 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3d4a40, roughness: 0.22, metalness: 0.0, transparent: true, envMapIntensity: 0.55 });
     mat.customProgramCacheKey = () => 'agua-tb';
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.u);
@@ -32,7 +32,7 @@ export class Agua {
           float dep = texture2D(uDepth, uvD).r * 24.0;
           float dist = length(vW - cameraPosition);
           // bahía de Cartagena: agua gris verdosa, turbia en la orilla
-          vec3 somero = vec3(0.155, 0.145, 0.085), medio = vec3(0.060, 0.090, 0.072), hondo = vec3(0.030, 0.055, 0.058);
+          vec3 somero = vec3(0.110, 0.095, 0.050), medio = vec3(0.045, 0.052, 0.036), hondo = vec3(0.028, 0.034, 0.028);
           float racha = texture2D(uNorm, vW.xz * 0.0045 + vec2(uTime * 0.002, 0.0)).r;
           vec3 col = mix(somero, medio, smoothstep(0.3, 6.0, dep));
           col = mix(col, hondo, smoothstep(5.0, 22.0, dep));

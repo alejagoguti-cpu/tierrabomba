@@ -7,7 +7,11 @@ import { manchasPasto } from './colegio.js';
 // Relieve en piezas de 2048 px (~2,4 km). Cada pieza lleva su imagen satelital: miniatura (1024) siempre,
 // 2048 solo cuando la camara esta cerca, para no pasar de la memoria de video.
 export class Terreno {
-  constructor(escena, renderer) {
+  constructor(escena, renderer, casas = []) {
+    // máscara borrosa de dónde hay pueblo: ahí el suelo es tierra; el resto, monte y pasto
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1216; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1216); g.filter = 'blur(3px)'; g.fillStyle = '#fff';
+    for (const d of casas) { g.beginPath(); g.arc(((d.p[0] + d.p[4]) / 20 + 3000) / 6.25, ((d.p[1] + d.p[5]) / 20 + 5100) / 6.25, 4.6, 0, 7); g.fill(); }
+    this.pueblo = new THREE.CanvasTexture(cv); this.pueblo.flipY = false;
     this.escena = escena; this.renderer = renderer;
     this.piezas = [];
     this.cargador = new THREE.TextureLoader();
@@ -34,7 +38,7 @@ export class Terreno {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
     mat.customProgramCacheKey = () => 'terreno-pbr';
     mat.onBeforeCompile = (sh) => {
-      unifPBR(sh); sh.uniforms.uMatas = { value: manchasPasto().map(([x, z, r]) => new THREE.Vector3(x, z, r)) };
+      unifPBR(sh); sh.uniforms.tPueblo = { value: this.pueblo }; sh.uniforms.uMatas = { value: manchasPasto().map(([x, z, r]) => new THREE.Vector3(x, z, r)) };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
 varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;`)
@@ -42,14 +46,15 @@ varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy;`)
 vWXZ = position.xz; vAlt = position.y; vNy = normal.y; vDst = length(mvPosition.xyz);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy; uniform vec3 uMatas[8];
+varying vec2 vWXZ; varying float vDst; varying float vAlt; varying float vNy; uniform vec3 uMatas[8]; uniform sampler2D tPueblo;
 ${PBR_GLSL}
 float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 nmT = vec2(0.0); float kRt = 0.96, vCharco = 0.0;
         {
           // la foto aérea no se ve: solo dice, muy borrosa, dónde hay monte y dónde tierra
-          vec3 cl = texture2D(map, vMapUv, 3.5).rgb;
+          float alto = smoothstep(900.0, 4000.0, vDst);
+          vec3 cl = texture2D(map, vMapUv + (vec2(vnT(vWXZ * 0.09), vnT(vWXZ * 0.09 + 7.0)) - 0.5) * 0.004, mix(3.5, 1.0, alto)).rgb;
           float verde = max(smoothstep(0.78, 0.98, cl.g / (cl.r + 0.002)) * (1.0 - smoothstep(0.20, 0.36, lumOf(cl))), 1.0 - smoothstep(0.085, 0.16, lumOf(cl)));   // la tierra es rojiza y clara; el monte no
           // en la punta del corregimiento la orilla es arena y piedra, no pasto
           if (vWXZ.x > -1350.0 && vWXZ.x < -550.0 && vWXZ.y > -4900.0 && vWXZ.y < -3950.0) verde *= smoothstep(0.7, 1.8, vAlt);
@@ -106,6 +111,16 @@ float vnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
             tierra *= 1.0 - 0.35 * piedra;
             diffuseColor.rgb = mix(diffuseColor.rgb, tierra, blanca);
             nmT = mix(nmT, (pN(27, t1).xy * 2.0 - 1.0) * 1.3 * cerca, blanca);
+          }
+          // desde arriba: copas de árboles, oscuras y apretadas
+          float copas = verde * smoothstep(400.0, 2500.0, vDst);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.014, 0.036, 0.010), vec3(0.070, 0.115, 0.028), smoothstep(0.3, 0.75, vnT(vWXZ * 0.075) * 0.6 + vnT(vWXZ * 0.022) * 0.4)), copas * 0.85);
+          float fuera = (1.0 - smoothstep(0.1, 0.55, texture2D(tPueblo, (vWXZ + vec2(3000.0, 5100.0)) / vec2(6400.0, 7600.0)).r)) * smoothstep(0.9, 2.2, vAlt) * smoothstep(0.82, 0.93, vNy);
+          if (fuera > 0.01) {
+            float n1 = vnT(vWXZ * 0.011) * 0.6 + vnT(vWXZ * 0.037) * 0.4;
+            vec3 potrero = mix(vec3(0.050, 0.105, 0.016), vec3(0.085, 0.150, 0.026), vnT(vWXZ * 0.21)) * clamp(lumOf(pC(10, vWXZ * 0.33)) / uLumA[10], 0.6, 1.5);
+            vec3 monteM = mix(vec3(0.012, 0.032, 0.009), vec3(0.055, 0.095, 0.022), smoothstep(0.3, 0.75, vnT(vWXZ * 0.075) * 0.6 + vnT(vWXZ * 0.022) * 0.4));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(monteM, potrero, smoothstep(0.60, 0.70, n1)), fuera);
           }
           float mata = 0.0;
           for (int i = 0; i < 8; i++) { float d = length(vWXZ - uMatas[i].xy) / max(uMatas[i].z, 0.01) + (vnT(vWXZ * 3.1) - 0.5) * 1.1 + (vnT(vWXZ * 9.0) - 0.5) * 0.5; mata = max(mata, 1.0 - smoothstep(0.55, 1.15, d)); }

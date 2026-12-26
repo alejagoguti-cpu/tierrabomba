@@ -6,6 +6,7 @@ import { alturaEn, alturaMalla } from './geo.js';
 import { copa, materialHojas } from './arbol.js';
 import { construirColegio, PLANTA } from './colegio.js';
 import { fusionar } from './fusionar.js';
+import { ESPOLONES_BC } from './bocachica.js';
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
 const MUELLE = { a: [-856, -4558], b: [-787, -4569] }, BODEGA = { x: -879, z: -4550, a: -Math.PI / 2 };
@@ -43,9 +44,15 @@ export class Pueblo {
       g.computeVertexNormals(); return g;
     });
     const sitios = formas.map(() => []), dado = (x, y, z, s) => sitios[Math.floor(R() * 6)].push([x, y, z, s, R() * 6.28, R() * 0.8 - 0.4]);
-    for (const [a, b] of ESPOLONES) {
+    for (const [a, b] of [...ESPOLONES, ...ESPOLONES_BC]) {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
       for (let u = 0; u < L; u += 0.55) for (let k = 0; k < 4; k++) { const o = (R() - 0.5) * 7, y = 1.0 - Math.abs(o) * 0.33 + (R() - 0.5) * 0.4; dado(a[0] + dx * u - dz * o, y, a[1] + dz * u + dx * o, 0.45 + R() * 0.65); }
+    }
+    // la orilla de Bocachica también es de piedra
+    for (let x = -1760; x < -860; x += 1.6) for (let z = 1000; z < 1850; z += 1.6) {
+      const h = alturaEn(x, z); if (h < -0.25 || h > 0.8 || R() > 0.45) continue;
+      if (![[4, 0], [-4, 0], [0, 4], [0, -4]].some(([i, k]) => alturaEn(x + i, z + k) < -0.3)) continue;
+      dado(x + (R() - 0.5) * 1.8, Math.max(h, 0) * 0.6 + (R() - 0.3) * 0.5, z + (R() - 0.5) * 1.8, 0.4 + R() * 0.65);
     }
     // la orilla del pueblo, defendida con piedra por los dos lados de la punta
     for (let x = -1330; x < -560; x += 1.3) for (let z = -4900; z < -3950; z += 1.3) {
