@@ -2,7 +2,7 @@
 // Posiciones tomadas de la foto aérea; formas de fotos del muelle (solo como referencia).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { alturaEn } from './geo.js';
+import { alturaEn, alturaMalla } from './geo.js';
 import { copa, materialHojas } from './arbol.js';
 import { construirColegio, PLANTA } from './colegio.js';
 import { fusionar } from './fusionar.js';
@@ -232,9 +232,9 @@ export class Pueblo {
   matorral() {
     const R = azar(57), matas = [];
     for (let x = -1420; x < -500; x += 4.5) for (let z = -4720; z < -3920; z += 4.5) {
-      const xx = x + (R() - 0.5) * 4, zz = z + (R() - 0.5) * 4, h = alturaEn(xx, zz), p = Math.hypot(alturaEn(xx + 3, zz) - alturaEn(xx - 3, zz), alturaEn(xx, zz + 3) - alturaEn(xx, zz - 3)) / 6;
+      const xx = x + (R() - 0.5) * 4, zz = z + (R() - 0.5) * 4, h = alturaMalla(xx, zz), p = Math.hypot(alturaEn(xx + 3, zz) - alturaEn(xx - 3, zz), alturaEn(xx, zz + 3) - alturaEn(xx, zz - 3)) / 6;
       if (h < 2 || p < 0.45 || R() > 0.45) continue;
-      const t = 0.8 + R() * 1.6; matas.push(copa(10, xx, h + t * 0.35, zz, t, t * 0.7, t * 0.9, 900 + matas.length));
+      const t = 0.8 + R() * 1.6; matas.push(copa(10, xx, h + t * 0.1, zz, t, t * 0.7, t * 0.9, 900 + matas.length));
     }
     if (matas.length) this.poner(mergeGeometries(matas), materialHojas());
   }

@@ -74,7 +74,7 @@ export class Calle {
     if (!L.has(k)) L.set(k, []);
     L.get(k).push([x, y ?? Math.max(alturaEn(x, z), 0.02), z, giro, esc, extra]);
   }
-  libre(x, z, r = 0.25) { return !enSitio(x, z) && Math.hypot(x + 1012, z + 4722) > 52 && alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + r, z, null) && !this.casas.ocupado(x - r, z, null) && !this.casas.ocupado(x, z + r, null) && !this.casas.ocupado(x, z - r, null); }
+  libre(x, z, r = 0.25) { return Math.abs(alturaEn(x + 4, z) - alturaEn(x - 4, z)) + Math.abs(alturaEn(x, z + 4) - alturaEn(x, z - 4)) < 2.2 && !enSitio(x, z) && Math.hypot(x + 1012, z + 4722) > 52 && alturaEn(x, z) > 0.25 && !this.casas.ocupado(x, z, null) && !this.casas.ocupado(x + r, z, null) && !this.casas.ocupado(x - r, z, null) && !this.casas.ocupado(x, z + r, null) && !this.casas.ocupado(x, z - r, null); }
   // no tapar las puertas
   paso(x, z) { return this.puertas.every(([px, pz]) => (x - px) ** 2 + (z - pz) ** 2 > 1.7); }
 

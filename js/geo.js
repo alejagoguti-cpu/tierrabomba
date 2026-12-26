@@ -84,6 +84,28 @@ export function alturaMalla(x, z) {
   const i = Math.floor((x - x0) / d), j = Math.floor((z - z0) / d), a = x0 + i * d, b = z0 + j * d;
   return Math.min(alturaEn(x, z), alturaEn(a, b), alturaEn(a + d, b), alturaEn(a, b + d), alturaEn(a + d, b + d));
 }
+// terrazas bajo las casas: entre celdas vecinas con casa el desnivel no pasa de `max` metros,
+// para que ninguna quede sobre un bloque gigante. El barranco sigue donde no hay nada construido.
+export function emparejar(huellas, excluidas = [], max = 1.0) {
+  const { w, h: H, mpp, cell } = G.meta, marca = new Uint8Array(G.gw * G.gh);
+  for (const p of huellas) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k] / 10); x1 = Math.max(x1, p[k] / 10); z0 = Math.min(z0, p[k + 1] / 10); z1 = Math.max(z1, p[k + 1] / 10); }
+    const i0 = Math.floor((x0 / mpp + w / 2) / cell - 0.5) - 1, i1 = Math.ceil((x1 / mpp + w / 2) / cell - 0.5) + 1, j0 = Math.floor((z0 / mpp + H / 2) / cell - 0.5) - 1, j1 = Math.ceil((z1 / mpp + H / 2) / cell - 0.5) + 1;
+    for (let j = Math.max(j0, 0); j <= Math.min(j1, G.gh - 1); j++) for (let i = Math.max(i0, 0); i <= Math.min(i1, G.gw - 1); i++) if (G.h[j * G.gw + i] > 0.05) marca[j * G.gw + i] = 1;
+  }
+  for (const c of excluidas) for (let j = 0; j < G.gh; j++) for (let i = 0; i < G.gw; i++) { const x = ((i + 0.5) * cell - w / 2) * mpp, z = ((j + 0.5) * cell - H / 2) * mpp; if (x > c[0] && x < c[2] && z > c[1] && z < c[3]) marca[j * G.gw + i] = 0; }
+  const celdas = []; for (let k = 0; k < marca.length; k++) if (marca[k]) celdas.push(k);
+  for (let vuelta = 0; vuelta < 400; vuelta++) {
+    let movio = false;
+    for (const k of celdas) for (const [v, lim] of [[k + 1, max], [k + G.gw, max], [k + G.gw + 1, max * 1.3], [k + G.gw - 1, max * 1.3]]) {
+      if (!marca[v]) continue;
+      const d = G.h[k] - G.h[v]; if (Math.abs(d) <= lim + 0.01) continue;
+      if (d > 0) G.h[k] = G.h[v] + lim; else G.h[v] = G.h[k] + lim;      // solo se rebaja: así no se le gana tierra al mar
+      movio = true;
+    }
+    if (!movio) break;
+  }
+}
 export const enTierra = (x, z) => alturaEn(x, z) > 0.05;
 
 // posicion del sol (NOAA simplificado). fecha UTC, devuelve {az (desde el norte, horario), el} en radianes

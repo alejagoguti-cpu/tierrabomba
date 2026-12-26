@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { cargarGeo, G, aEscena, alturaEn, sol, nivelar, aplanar, barrancos } from './geo.js';
+import { cargarGeo, G, aEscena, alturaEn, sol, nivelar, aplanar, barrancos, emparejar } from './geo.js';
 import { Terreno } from './terreno.js';
 import { Agua } from './agua.js';
 import { Controles } from './controles.js';
@@ -42,8 +42,10 @@ async function iniciar() {
   dice('Leyendo el relieve…');
   await cargarGeo();
   for (const f of await (await fetch('datos/fuertes.json')).json()) if (f.caja) nivelar(f.caja, f.tierra);
-  aplanar(2334, -541, 36);   // plaza de la iglesia de Caño del Oro
   barrancos();
+  const calc = await (await fetch('datos/calcado.json')).json();
+  emparejar(calc.casas.map(d => d.p), (await (await fetch('datos/fuertes.json')).json()).map(f => f.caja).filter(Boolean));
+  aplanar(2334, -541, 36);   // plaza de la iglesia de Caño del Oro
   aplanar(-1022, -4728, 46, 26);   // patio del colegio de Tierra Bomba
   dice('Cargando materiales…');
   await cargarPBR();
@@ -105,7 +107,7 @@ async function iniciar() {
   dice('Levantando las casas…');
   const [casasD, viasD] = await Promise.all([fetch('datos/casas.json').then(r => r.json()), fetch('datos/vias.json').then(r => r.json())]);
   // donde los techos ya se calcaron uno por uno sobre la foto, mandan esos y no las huellas automáticas
-  const calc = await (await fetch('datos/calcado.json')).json(), hechas = new Set(calc.celdas.map(([r, c]) => c + ',' + r));
+  const hechas = new Set(calc.celdas.map(([r, c]) => c + ',' + r));
   const enCalco = (d) => { let x = 0, z = 0; for (let k = 0; k < d.p.length; k += 2) { x += d.p[k]; z += d.p[k + 1]; } const n = d.p.length / 2; return hechas.has(Math.floor((x / n / 10 - 2020) / 90) + ',' + Math.floor((z / n / 10 + 960) / 70)); };
   const calcadas = calc.casas.map(d => ({ p: d.p, c: [150, 140, 125], s: 1, a: d.a, tec: d.t, pisos: d.n, ...('vm'.includes(d.t) ? { tipo: 'aula', color: [0.80, 0.50, 0.08] } : {}) }));
   // las de dos pisos que se ven en las fotos de dron junto a la iglesia
