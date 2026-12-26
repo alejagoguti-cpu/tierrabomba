@@ -2,7 +2,7 @@ import { MOVIL } from './movil.js';
 import * as THREE from 'three';
 import { G, alturaEn } from './geo.js';
 import { crearPalma, materialesPalma } from './palma.js';
-import { crearArbol, materialHojas } from './arbol.js';
+import { crearArbol, materialHojas, materialTronco } from './arbol.js';
 
 const TALLA = [9.5, 8.5, 6.5];           // alto base (m) de isla, palma, seco
 const CERCA = 52;                         // por debajo de esta distancia el sprite deja paso al modelo 3D
@@ -113,7 +113,7 @@ export class Arboles {
 
   async cargar3D() {
     this.modelos = [];
-    const madera = new THREE.MeshStandardMaterial({ color: 0x6a5844, roughness: 0.95 });
+    const madera = materialTronco();
     for (let v = 0; v < 2; v++) {
       const a = crearArbol(v + 1);
       const insts = [[a.hojas, materialHojas()], [a.madera, madera]].map(([g, m]) => { const im = new THREE.InstancedMesh(g, m, MAX3D); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.escena.add(im); return im; });

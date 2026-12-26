@@ -42,12 +42,12 @@ async function iniciar() {
   dice('Cargando materiales…');
   await cargarPBR();
   const canvas = $('#c');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOVIL, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.25 : 1.5));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.has('cal') ? [1, 1.5, 2][+q.get('cal')] : MOVIL ? 1.6 : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
-  renderer.shadowMap.enabled = !MOVIL; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const escena = new THREE.Scene();
   // acabado de Unicentro (sombra en rincones, resplandor, revelado fílmico y nitidez), solo a pie
@@ -63,7 +63,7 @@ async function iniciar() {
   const su = cielo.material.uniforms;
   su.turbidity.value = 5; su.rayleigh.value = 1.4; su.mieCoefficient.value = 0.004; su.mieDirectionalG.value = 0.82;
   const luzSol = new THREE.DirectionalLight(0xfff1dc, 3.2);
-  luzSol.castShadow = true; luzSol.shadow.mapSize.set(2048, 2048);
+  luzSol.castShadow = true; luzSol.shadow.mapSize.setScalar(MOVIL ? 1024 : 2048);
   const sc = luzSol.shadow.camera; sc.near = 1; sc.far = 900; sc.left = sc.bottom = -170; sc.right = sc.top = 170;
   luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.6;
   escena.add(luzSol, luzSol.target);

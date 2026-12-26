@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { alturaEn } from './geo.js';
 import { PBR_GLSL, unifPBR } from './pbr.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { copa, crearArbol, materialHojas } from './arbol.js';
+import { copa, crearArbol, materialHojas, materialTronco } from './arbol.js';
 
 const azar = (s) => () => { const v = Math.sin((s += 1) * 127.1) * 43758.5453; return v - Math.floor(v); };
 
@@ -117,9 +117,8 @@ export class Cano {
     // dos gradas frente a la puerta
     caja(piedra, 6.4, 0.16, 1.6, 0, y0 - 0.06, 9.4); caja(piedra, 5.4, 0.16, 0.9, 0, y0 + 0.02, 9.05);
     // árboles de la plaza
-    const tronco = mat('#6a5844', 22, 1.2, 0.9);
     for (const [u, v, alto] of arboles) { const a = crearArbol(Math.abs(Math.round(u)) + (u > 0 ? 1 : 2)), e = alto / a.alto * 1.15, [x, z] = P(u, v);
-      for (const [g, m] of [[a.madera, tronco], [a.hojas, materialHojas()]]) this.poner(g, m, x, y0 + 0.1, z, u).scale.setScalar(e); }
+      for (const [g, m] of [[a.madera, materialTronco()], [a.hojas, materialHojas()]]) this.poner(g, m, x, y0 + 0.1, z, u).scale.setScalar(e); }
     this.poner(mergeGeometries(matas), materialHojas(), 0, 0, 0);
   }
 
