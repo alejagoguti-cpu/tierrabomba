@@ -2,7 +2,7 @@
 // Huellas, pisos, alturas, nombres, calles y árboles reales de Overture Maps (scripts/ciudad_overture.py); donde no hay dato de altura es estimada.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { alturaEn } from './geo.js';
+import { alturaEn, G } from './geo.js';
 import { MOVIL } from './movil.js';
 import { copa, materialHojas, materialTronco } from './arbol.js';
 
@@ -19,19 +19,19 @@ function fachada(i, muro, vidrio, tipo) {
     gr.globalAlpha = a; gr.fillStyle = `rgb(0,${ro * 255 | 0},${me * 255 | 0})`; gr.fillRect(x * k, y * k, w * k, h * k);
     gb.globalAlpha = a; gb.fillStyle = `rgb(${bu},${bu},${bu})`; gb.fillRect(x * k, y * k, w * k, h * k);
   };
-  const cielo = (x, y, w, h, fuerte) => { const g = gc.createLinearGradient(0, y * k, 0, (y + h) * k); g.addColorStop(0, fuerte ? '#a9c8e0' : '#6f8fa8'); g.addColorStop(0.55, fuerte ? '#7b9bb4' : vidrio); g.addColorStop(1, vidrio); gc.globalAlpha = 1; gc.fillStyle = g; gc.fillRect(x * k, y * k, w * k, h * k); };
+  const cielo = (x, y, w, h, fuerte) => { const g = gc.createLinearGradient(0, y * k, 0, (y + h) * k); g.addColorStop(0, fuerte ? '#bcd5e6' : '#8fb0c6'); g.addColorStop(0.55, fuerte ? '#7b9bb4' : vidrio); g.addColorStop(1, vidrio); gc.globalAlpha = 1; gc.fillStyle = g; gc.fillRect(x * k, y * k, w * k, h * k); };
   r(0, 0, 512, 512, muro, 0.9, 128, 0);
   for (let p = 0; p < 8; p++) for (let q = 0; q < 8; q++) {
     const x = q * 64, y = p * 64, a = azar(i * 97 + p, q), b = azar(i * 53 + q, p + 7), c = azar(i * 31 + p * 3, q * 5);
     if (tipo === 'muro') {       // pared de vidrio con perfiles y antepecho opaco
-      r(x, y, 64, 64, '#222b30', 0.3, 90, 0.9);
+      r(x, y, 64, 64, '#5e676c', 0.3, 90, 0.9);
       for (let m = 0; m < 2; m++) { cielo(x + 2 + m * 32, y + 3, 30, 46, a < 0.35); r(x + 2 + m * 32, y + 3, 30, 46, vidrio, 0.04, 60, 0.35, 0.01); gr.globalAlpha = 1; gr.fillStyle = 'rgb(0,10,110)'; gr.fillRect((x + 2 + m * 32) * k, (y + 3) * k, 30 * k, 46 * k); gb.fillStyle = 'rgb(50,50,50)'; gb.globalAlpha = 1; gb.fillRect((x + 2 + m * 32) * k, (y + 3) * k, 30 * k, 46 * k); }
       r(x, y + 51, 64, 13, muro, 0.5, 120, 0.4); r(x, y + 51, 64, 1.5, '#e8e8e8', 0.4, 200, 0.8);
       if (c < 0.2) r(x + 4 + b * 20, y + 8, 18, 40, '#e0d8c6', 0.9, 110, 0, 0.7);        // persiana
       continue;
     }
     const bal = tipo === 'balcon' && (q % 4 === 1 || q % 4 === 2), wx = bal ? x + 3 : x + 10, ww = bal ? 58 : 44, wy = y + 8, wh = bal ? 38 : 33;
-    r(wx - 2.5, wy - 2.5, ww + 5, wh + 5, '#2a2d2f', 0.4, 85, 0.85);                   // marco de aluminio
+    r(wx - 2.5, wy - 2.5, ww + 5, wh + 5, '#6a6f72', 0.4, 85, 0.85);                   // marco de aluminio
     cielo(wx, wy, ww, wh, a < 0.3);
     gr.globalAlpha = 1; gr.fillStyle = 'rgb(0,12,70)'; gr.fillRect(wx * k, wy * k, ww * k, wh * k);   // el vidrio brilla
     gb.globalAlpha = 1; gb.fillStyle = 'rgb(45,45,45)'; gb.fillRect(wx * k, wy * k, ww * k, wh * k);   // y queda hundido
@@ -59,10 +59,10 @@ function fachada(i, muro, vidrio, tipo) {
   return new THREE.MeshStandardMaterial({ map: tex(cc, true), roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, bumpMap: tex(cb), bumpScale: MOVIL ? 0 : 2.2, envMapIntensity: 1.15 });
 }
 
-export async function cargarCiudad(escena) {
+export async function cargarCiudad(escena, casas) {
   const D = await (await fetch('datos/ciudad2.json')).json();
-  const mats = [fachada(0, '#ece9e2', '#34495a', 'balcon'), fachada(1, '#d9d2c4', '#3b4650', 'balcon'), fachada(2, '#9fb6c4', '#2a5570', 'muro'), fachada(3, '#e4e2de', '#4a5c6c', 'ventana'), fachada(4, '#b98d74', '#323c46', 'balcon'), fachada(5, '#b8bcbd', '#26323a', 'muro'),
-    fachada(6, '#e6dcc6', '#3a4650', 'ventana'), fachada(7, '#d6bf9b', '#3a4650', 'ventana'), fachada(8, '#c4d3d4', '#3a4650', 'ventana'), fachada(9, '#efe9df', '#3a4650', 'ventana')];
+  const mats = [fachada(0, '#f2f0ea', '#6b8798', 'balcon'), fachada(1, '#e8dfcc', '#6b8294', 'balcon'), fachada(2, '#cfd9de', '#6d8ea3', 'muro'), fachada(3, '#f1efe9', '#6f8798', 'ventana'), fachada(4, '#dcc6a8', '#667d8e', 'balcon'), fachada(5, '#cdd1d2', '#5f7686', 'muro'),
+    fachada(6, '#eee5d0', '#6a7d8c', 'ventana'), fachada(7, '#dcc7a3', '#6a7d8c', 'ventana'), fachada(8, '#cfdcdc', '#6a7d8c', 'ventana'), fachada(9, '#f3eee5', '#6a7d8c', 'ventana')];
   const azotea = new THREE.MeshStandardMaterial({ color: '#8d8b86', roughness: 0.9 });
   const W = mats.map(() => ({ p: [], n: [], u: [] })), techo = { p: [], n: [] }, extra = [];
   const base = (x, z) => Math.max(alturaEn(x, z), 1.3) - 0.3;
@@ -77,7 +77,7 @@ export async function cargarCiudad(escena) {
     cx /= m; cz /= m; const ar = Math.abs(area) / 2;
     if (MOVIL && !real && ar < 90) continue;
     const y0 = base(cx, cz), h = h0 * (real ? 1 : 0.94 + 0.12 * azar(n, 3)), fh = Math.min(4.4, Math.max(2.8, h / Math.max(1, nf))), vH = h / (fh * 8), r = azar(n, 1);
-    const mi = h >= 28 ? (r < 0.3 ? 2 : r < 0.42 ? 5 : [0, 1, 4, 3][(r * 100 | 0) % 4]) : h >= 12 ? [0, 1, 3, 4][(r * 100 | 0) % 4] : 6 + ((r * 100 | 0) % 4);
+    const mi = h >= 28 ? (r < 0.1 ? 2 : r < 0.16 ? 5 : [0, 1, 0, 3, 4, 0][(r * 100 | 0) % 6]) : h >= 12 ? [0, 1, 3, 4][(r * 100 | 0) % 4] : 6 + ((r * 100 | 0) % 4);
     const G = W[mi], du = azar(n, 2) * 16; let cum = du;
     for (let i = 0; i < m; i++) {
       const j = (i + 1) % m, x0 = pts[2 * i], z0 = pts[2 * i + 1], x1 = pts[2 * j], z1 = pts[2 * j + 1], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 0.4) continue;
@@ -94,6 +94,13 @@ export async function cargarCiudad(escena) {
       if (h > 110) { const g = new THREE.BoxGeometry(0.35, 24, 0.35); g.translate(cx, y0 + h + 12, cz); extra.push(g.toNonIndexed()); }
     }
   }
+  // se puede caminar: el suelo sube a 1,3 m donde hay tierra (dibujo los polígonos en una imagen del tamaño de la malla de relieve)
+  { const { w, h: H, mpp, cell } = G.meta, cv = document.createElement('canvas'); cv.width = G.gw; cv.height = G.gh; const c = cv.getContext('2d'); c.fillStyle = '#fff';
+    const px = (x) => ((x / mpp + w / 2) / cell) - 0.5, py = (z) => ((z / mpp + H / 2) / cell) - 0.5;
+    for (const r of D.a) { c.beginPath(); for (let i = 0; i < r.length; i += 2) i ? c.lineTo(px(r[i]), py(r[i + 1])) : c.moveTo(px(r[i]), py(r[i + 1])); c.fill(); }
+    const im = c.getImageData(0, 0, G.gw, G.gh).data; for (let i = 0; i < G.gw * G.gh; i++) if (im[i * 4] > 127 && G.h[i] < 1.3) G.h[i] = 1.3; }
+  // los edificios son macizos: no se atraviesan
+  if (casas) for (const b of D.b) { const pts = b[5], m = pts.length / 2; if (MOVIL && !b[2] && b[0] < 5) continue; for (let i = 0; i < m; i++) { const j = (i + 1) % m; casas.bardas.push([pts[2 * i], pts[2 * i + 1], pts[2 * j], pts[2 * j + 1]]); } }
   const grupo = new THREE.Group(); escena.add(grupo);
   const malla = (g, mt) => { const me = new THREE.Mesh(g, mt); me.matrixAutoUpdate = false; grupo.add(me); return me; };
   const buf = (o, uv) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); return g; };
@@ -118,14 +125,27 @@ export async function cargarCiudad(escena) {
   const zon = { arena: ['#d6c59c', 1.3], pasto: ['#5b7a3a', 1.31], cancha: ['#8c6a58', 1.31], plaza: ['#b5ad9f', 1.31] };
   for (const [k, [col, y]] of Object.entries(zon)) { const r = D.z.filter(z => z[0] === k).map(z => z[1]); if (r.length) plano(r, y, col); }
   // calles: acera clara debajo y asfalto encima
-  const cinta = (ancho, y, pasa) => {
+  const cinta = (ancho, y, pasa, esc) => {
     const P = [], cuad = (x0, z0, x1, z1, w) => { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 0.01) return; const nx = dz / L * w / 2, nz = -dx / L * w / 2; P.push(x0 - nx, y, z0 - nz, x0 + nx, y, z0 + nz, x1 + nx, y, z1 + nz, x0 - nx, y, z0 - nz, x1 + nx, y, z1 + nz, x1 - nx, y, z1 - nz); };
     for (const [cl, w, c] of D.v) { if (!pasa(cl)) continue; for (let i = 0; i < c.length / 2 - 1; i++) { cuad(c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3], w + ancho); if (i > 0) { const a = 6, rr = (w + ancho) / 2; for (let k = 0; k < a; k++) P.push(c[2 * i], y, c[2 * i + 1], c[2 * i] + Math.cos(k / a * 6.283) * rr, y, c[2 * i + 1] + Math.sin(k / a * 6.283) * rr, c[2 * i] + Math.cos((k + 1) / a * 6.283) * rr, y, c[2 * i + 1] + Math.sin((k + 1) / a * 6.283) * rr); } } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < 0) nn.setY(i, -nn.getY(i)); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < 0) nn.setY(i, -nn.getY(i));
+    const uv = new Float32Array(P.length / 3 * 2); for (let i = 0; i < P.length / 3; i++) { uv[2 * i] = P[3 * i] / esc; uv[2 * i + 1] = P[3 * i + 2] / esc; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
   };
-  malla(cinta(3.4, 1.32, () => true), new THREE.MeshStandardMaterial({ color: '#a9a69e', roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
-  malla(cinta(0, 1.34, (c) => c !== 'pedestrian'), new THREE.MeshStandardMaterial({ color: '#3d3d3f', roughness: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }));
+  // asfalto con grano, parches y grietas; acera de concreto fotografiado
+  const asfalto = (() => { const [cv, c] = lienzo(512); c.fillStyle = '#6a6a6b'; c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 26000; i++) { const t = Math.random(); c.fillStyle = t < 0.5 ? `rgba(20,20,22,${0.15 + Math.random() * 0.3})` : `rgba(150,150,150,${0.08 + Math.random() * 0.2})`; c.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+    for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(30,30,32,${0.1 + Math.random() * 0.15})`; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 60, 10 + Math.random() * 40, Math.random() * 3, 0, 6.28); c.fill(); }
+    c.strokeStyle = 'rgba(15,15,15,0.55)'; c.lineWidth = 1.2; for (let i = 0; i < 14; i++) { c.beginPath(); let x = Math.random() * 512, y = Math.random() * 512; c.moveTo(x, y); for (let k = 0; k < 14; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.3) * 30; c.lineTo(x, y); } c.stroke(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MOVIL ? 2 : 8; return t; })();
+  const concreto = new THREE.TextureLoader().load('g/pbr/concrete_pavement_c.webp'); concreto.colorSpace = THREE.SRGBColorSpace; concreto.wrapS = concreto.wrapT = THREE.RepeatWrapping; concreto.anisotropy = MOVIL ? 2 : 8;
+  malla(cinta(3.4, 1.32, () => true, 4), new THREE.MeshStandardMaterial({ map: concreto, color: '#c9c6bd', roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  malla(cinta(0, 1.34, (c) => c !== 'pedestrian', 7), new THREE.MeshStandardMaterial({ map: asfalto, color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }));
 
+  // raya central discontinua en las vías principales
+  { const P = []; for (const [cl, w, c] of D.v) { if (!['trunk', 'primary', 'secondary', 'tertiary'].includes(cl) || w < 7.5) continue; for (let i = 0; i < c.length / 2 - 1; i++) { const x0 = c[2 * i], z0 = c[2 * i + 1], dx = c[2 * i + 2] - x0, dz = c[2 * i + 3] - z0, L = Math.hypot(dx, dz); if (L < 6) continue; const ux = dx / L, uz = dz / L, nx = -uz * 0.09, nz = ux * 0.09;
+      for (let d = 2; d + 3 < L; d += 7) { const a = d, b = d + 3.2; P.push(x0 + ux * a - nx, 1.345, z0 + uz * a - nz, x0 + ux * a + nx, 1.345, z0 + uz * a + nz, x0 + ux * b + nx, 1.345, z0 + uz * b + nz, x0 + ux * a - nx, 1.345, z0 + uz * a - nz, x0 + ux * b + nx, 1.345, z0 + uz * b + nz, x0 + ux * b - nx, 1.345, z0 + uz * b - nz); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < 0) nn.setY(i, -nn.getY(i));
+    malla(g, new THREE.MeshStandardMaterial({ color: '#d9c35a', roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 })); }
   // ----- árboles reales (OSM): copas de hojas fotografiadas, tres variantes instanciadas -----
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (let v = 0; v < 3; v++) {
@@ -135,5 +155,8 @@ export async function cargarCiudad(escena) {
     mia.forEach(([x, z], k) => { const s = 1.1 + azar(x, z) * 1.1; M.compose(p.set(x, base(x, z) + 0.3, z), q.setFromAxisAngle(up, azar(z, x) * 6.28), e.set(s, s * (0.9 + azar(z, x) * 0.3), s)); H.setMatrixAt(k, M); Tr.setMatrixAt(k, M); });
     H.computeBoundingSphere(); Tr.computeBoundingSphere(); grupo.add(H, Tr);
   }
-  return (cam) => { grupo.visible = cam.position.y < 900; };
+  // punto de partida a pie: la esquina de calle más cercana al Laguito
+  let ini = null, md = 1e18; for (const [cl, , c] of D.v) { if (cl === 'service' || cl === 'pedestrian') continue; for (let i = 0; i < c.length; i += 2) { const d = Math.hypot(c[i] - 1337, c[i + 1] + 7193); if (d < md) { md = d; ini = [c[i], c[i + 1]]; } } }
+  const ver = (cam) => { grupo.visible = cam.position.y < 900; }; ver.inicio = ini;
+  return ver;
 }
