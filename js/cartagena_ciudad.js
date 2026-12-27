@@ -124,7 +124,7 @@ export async function cargarCiudad(escena, casas) {
   // orilla: la arena baja hasta el agua
   { const P = []; for (const r of D.a) for (let i = 0; i < r.length / 2 - 1; i++) { const x0 = r[2 * i], z0 = r[2 * i + 1], x1 = r[2 * i + 2], z1 = r[2 * i + 3], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, ox = dz / L * 7, oz = -dx / L * 7; P.push(x0, 1.15, z0, x1, 1.15, z1, x1 + ox, -0.7, z1 + oz, x0, 1.15, z0, x1 + ox, -0.7, z1 + oz, x0 + ox, -0.7, z0 + oz); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); malla(g, new THREE.MeshStandardMaterial({ color: '#cdb98f', roughness: 1, side: THREE.DoubleSide })); }
-  plano(D.a, 1.15, '#cdb98f', 1); plano(D.l, 1.27, '#77746c', 0.95);
+  plano(D.a, 1.15, '#cdb98f', 1); plano(D.l, 1.27, '#a8a398', 0.95);
   const zon = { arena: ['#d6c59c', 1.3], pasto: ['#5b7a3a', 1.31], cancha: ['#8c6a58', 1.31], plaza: ['#b5ad9f', 1.31] };
   for (const [k, [col, y]] of Object.entries(zon)) { const r = D.z.filter(z => z[0] === k).map(z => z[1]); if (r.length) plano(r, y, col); }
   // ortofoto real encima del suelo: calles, andenes, parqueaderos, palmas y arena tal como son (el mar se recorta con la transparencia)
@@ -148,7 +148,12 @@ export async function cargarCiudad(escena, casas) {
   const C = await (await fetch('datos/cartagena/calles.json')).json(), pie = new THREE.Group(); grupo.add(pie);
   { const Lc = new THREE.TextureLoader(), tx = (u, srgb, rep = 1) => { const t = Lc.load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MOVIL ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const mAsf = new THREE.MeshStandardMaterial({ map: tx('g/pbr/asfalto_c.webp', true), normalMap: tx('g/pbr/asfalto_n.webp'), roughnessMap: tx('g/pbr/asfalto_r.webp'), roughness: 1, normalScale: new THREE.Vector2(1.2, 1.2) });
-    const mAce = new THREE.MeshStandardMaterial({ map: tx('g/pbr/concrete_pavement_c.webp', true), normalMap: tx('g/pbr/concrete_pavement_n.webp'), roughness: 0.92, color: '#c4c9cc' });
+    const mAce = new THREE.MeshStandardMaterial({ map: tx('g/pbr/anden_c.webp', true), normalMap: tx('g/pbr/anden_n.webp'), roughnessMap: tx('g/pbr/anden_r.webp'), roughness: 1, color: '#d9d6cf' });
+    mAce.customProgramCacheKey = () => 'anden-juntas';
+    mAce.onBeforeCompile = (sh) => {   // juntas de losa cada 1,2 m (en coordenadas del mundo; uv = metros / 2,2)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vU2;').replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 q = vMapUv * 2.2 / 1.2, f = abs(fract(q) - 0.5); float j = smoothstep(0.455, 0.5, max(f.x, f.y)); diffuseColor.rgb *= 1.0 - 0.38 * j; }`).replace('varying vec2 vU2;', '');
+    };
     const lleva = (g, m) => { const me = new THREE.Mesh(g, m); me.matrixAutoUpdate = false; me.receiveShadow = true; pie.add(me); return me; };
     const superficie = (o, y, esc) => {   // polígonos triangulados; el sentido de cada triángulo se corrige para que miren hacia arriba
       const P = [], U = [], I = o.i.slice();
