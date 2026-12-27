@@ -124,7 +124,7 @@ async function iniciar() {
   const verSitios = construir(escena, casas);
   const cano = new Cano(escena); casas.bardas.push(...cano.muros);
   const pueblo = new Pueblo(escena); casas.bardas.push(...pueblo.muros);
-  const verCiudad = await cargarCiudad(escena, casas);
+  const verCiudad = await cargarCiudad(escena);
   construirBocachica(escena);
   casas.bardas.push(...fuertes.muros); fuertes.muros = { push: (m) => casas.bardas.push(m) };
   const vias = new Vias(escena, viasD, casas);
@@ -180,7 +180,6 @@ async function iniciar() {
   LUGARES.push(['Canchas de Tierra Bomba', -1052, -4762, 100, 0.414, 0.55, true]);
   LUGARES.push(['Corregimiento de Tierra Bomba (muelle)', -850, -4560, 130, Math.PI / 2 + 0.3, 0.34, true]);
   LUGARES.push(['Iglesia de Caño del Oro', 2344, -549, 45, -0.66, 0.42, true], ['Ruina gótica (Caño del Oro)', 2486, -538, 40, 1.45, 0.2, true]);
-  if (verCiudad.inicio) LUGARES.push(['Cartagena: El Laguito (a pie)', verCiudad.inicio[0], verCiudad.inicio[1], 260, 0.2, 0.35, true, [verCiudad.inicio[0], verCiudad.inicio[1], 0.2]]);
   const sel = $('#lugares');
   LUGARES.forEach((L, i) => { const o = document.createElement('option'); o.value = i; o.textContent = L[0]; sel.appendChild(o); });
   sel.addEventListener('change', () => { const L = LUGARES[+sel.value]; const [x, z] = L[6] ? [L[1], L[2]] : aEscena(L[1], L[2]); if (ctl.modo === 'caminar') ctl.volar(); ctl.irA(x, z, L[3], L[4], L[5], 2.4); sel.blur(); if (L[7]) { setTimeout(() => { ctl.caminar(L[7][0], L[7][1]); ctl.yaw = L[7][2]; }, 2600); } });
