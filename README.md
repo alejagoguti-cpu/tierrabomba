@@ -36,6 +36,8 @@ Modelo 3D navegable de toda la isla de Tierra Bomba (Cartagena de Indias), para 
 - Personas y animales: Microsoft Rocketbox (MIT). En algunas figuras se ajustó el color de piel y pelo en la textura.
 - Motor 3D: three.js (MIT). Árboles 3D: Island Tree 01 y 02 (Poly Haven, CC0). Texturas, cielos y árboles: Poly Haven y ambientCG (CC0).
 
+- Cartagena (Bocagrande, El Laguito, Castillogrande): 7.884 edificios con su huella, pisos, altura y nombre, calles y árboles de Overture Maps (OpenStreetMap, Google Open Buildings y Microsoft ML Buildings; ODbL). Solo unos 900 traen altura o pisos; en el resto la altura es estimada por tamaño. Las fachadas (ventanas, balcones, colores) son generadas, no fotos de cada edificio. Se reconstruye con `python3 scripts/ciudad_overture.py`.
+
 ## Límites
 
 - El deterioro, la basura, los postes, la ropa y los interiores son una ambientación supuesta: no corresponden a ninguna casa ni calle en particular. No sirven como registro del estado real de las viviendas.
