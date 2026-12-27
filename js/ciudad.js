@@ -61,6 +61,9 @@ function fachada(i, muro, vidrio, tipo) {
 
 export async function cargarCiudad(escena, casas) {
   const D = await (await fetch('datos/ciudad2.json')).json();
+  const O = await (await fetch('datos/cartagena/orto.json')).json();    // ortofoto real (Esri) de Bocagrande y El Laguito
+  const ox0 = Math.min(...O.map(p => p.x)), oz0 = Math.min(...O.map(p => p.z)), ox1 = Math.max(...O.map(p => p.x + p.m)), oz1 = Math.max(...O.map(p => p.z + p.m));
+  const enOrto = (x, z) => x > ox0 && x < ox1 && z > oz0 && z < oz1;
   const mats = [fachada(0, '#f2f0ea', '#6b8798', 'balcon'), fachada(1, '#e8dfcc', '#6b8294', 'balcon'), fachada(2, '#cfd9de', '#6d8ea3', 'muro'), fachada(3, '#f1efe9', '#6f8798', 'ventana'), fachada(4, '#dcc6a8', '#667d8e', 'balcon'), fachada(5, '#cdd1d2', '#5f7686', 'muro'),
     fachada(6, '#eee5d0', '#6a7d8c', 'ventana'), fachada(7, '#dcc7a3', '#6a7d8c', 'ventana'), fachada(8, '#cfdcdc', '#6a7d8c', 'ventana'), fachada(9, '#f3eee5', '#6a7d8c', 'ventana')];
   const azotea = new THREE.MeshStandardMaterial({ color: '#8d8b86', roughness: 0.9 });
@@ -123,11 +126,11 @@ export async function cargarCiudad(escena, casas) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); malla(g, new THREE.MeshStandardMaterial({ color: '#cdb98f', roughness: 1, side: THREE.DoubleSide })); }
   plano(D.a, 1.15, '#cdb98f', 1); plano(D.l, 1.27, '#77746c', 0.95);
   const zon = { arena: ['#d6c59c', 1.3], pasto: ['#5b7a3a', 1.31], cancha: ['#8c6a58', 1.31], plaza: ['#b5ad9f', 1.31] };
-  for (const [k, [col, y]] of Object.entries(zon)) { const r = D.z.filter(z => z[0] === k).map(z => z[1]); if (r.length) plano(r, y, col); }
+  for (const [k, [col, y]] of Object.entries(zon)) { const r = D.z.filter(z => z[0] === k && !enOrto(z[1][0], z[1][1])).map(z => z[1]); if (r.length) plano(r, y, col); }
   // calles: acera clara debajo y asfalto encima
   const cinta = (ancho, y, pasa, esc) => {
     const P = [], cuad = (x0, z0, x1, z1, w) => { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 0.01) return; const nx = dz / L * w / 2, nz = -dx / L * w / 2; P.push(x0 - nx, y, z0 - nz, x0 + nx, y, z0 + nz, x1 + nx, y, z1 + nz, x0 - nx, y, z0 - nz, x1 + nx, y, z1 + nz, x1 - nx, y, z1 - nz); };
-    for (const [cl, w, c] of D.v) { if (!pasa(cl)) continue; for (let i = 0; i < c.length / 2 - 1; i++) { cuad(c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3], w + ancho); if (i > 0) { const a = 6, rr = (w + ancho) / 2; for (let k = 0; k < a; k++) P.push(c[2 * i], y, c[2 * i + 1], c[2 * i] + Math.cos(k / a * 6.283) * rr, y, c[2 * i + 1] + Math.sin(k / a * 6.283) * rr, c[2 * i] + Math.cos((k + 1) / a * 6.283) * rr, y, c[2 * i + 1] + Math.sin((k + 1) / a * 6.283) * rr); } } }
+    for (const [cl, w, c] of D.v) { if (!pasa(cl) || enOrto(c[0], c[1])) continue; for (let i = 0; i < c.length / 2 - 1; i++) { cuad(c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3], w + ancho); if (i > 0) { const a = 6, rr = (w + ancho) / 2; for (let k = 0; k < a; k++) P.push(c[2 * i], y, c[2 * i + 1], c[2 * i] + Math.cos(k / a * 6.283) * rr, y, c[2 * i + 1] + Math.sin(k / a * 6.283) * rr, c[2 * i] + Math.cos((k + 1) / a * 6.283) * rr, y, c[2 * i + 1] + Math.sin((k + 1) / a * 6.283) * rr); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < 0) nn.setY(i, -nn.getY(i));
     const uv = new Float32Array(P.length / 3 * 2); for (let i = 0; i < P.length / 3; i++) { uv[2 * i] = P[3 * i] / esc; uv[2 * i + 1] = P[3 * i + 2] / esc; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
   };
@@ -141,8 +144,24 @@ export async function cargarCiudad(escena, casas) {
   malla(cinta(3.4, 1.32, () => true, 4), new THREE.MeshStandardMaterial({ map: concreto, color: '#c9c6bd', roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
   malla(cinta(0, 1.34, (c) => c !== 'pedestrian', 7), new THREE.MeshStandardMaterial({ map: asfalto, color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }));
 
+  // ortofoto real encima del suelo: calles, andenes, parqueaderos, palmas y arena tal como son (el mar se recorta con la transparencia)
+  { const L = new THREE.TextureLoader(), detalle = L.load('g/pbr/concrete_pavement_c.webp'); detalle.wrapS = detalle.wrapT = THREE.RepeatWrapping; detalle.colorSpace = THREE.SRGBColorSpace; detalle.anisotropy = MOVIL ? 2 : 8;
+    for (const p of O) {
+      const t = L.load('datos/cartagena/' + p.f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MOVIL ? 2 : 8;
+      const g = new THREE.PlaneGeometry(p.m, p.m); g.rotateX(-Math.PI / 2); g.translate(p.x + p.m / 2, 1.325, p.z + p.m / 2);
+      const mt = new THREE.MeshStandardMaterial({ map: t, roughness: 0.96, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+      mt.customProgramCacheKey = () => 'orto-detalle';
+      mt.onBeforeCompile = (sh) => {   // grano fino de asfalto/concreto encima de la foto, para que de cerca no se vea borroso
+        sh.uniforms.tDet = { value: detalle }; sh.uniforms.uEsc = { value: p.m / 2.2 };
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tDet; uniform float uEsc;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            { vec3 d1 = texture2D(tDet, vMapUv * uEsc).rgb, d2 = texture2D(tDet, vMapUv * uEsc * 0.23 + 0.37).rgb; float l = dot(d1, vec3(0.333)) * 0.65 + dot(d2, vec3(0.333)) * 0.35;
+              diffuseColor.rgb *= clamp(0.55 + 0.95 * l, 0.5, 1.45); }`);
+      };
+      malla(g, mt);
+    } }
   // raya central discontinua en las vías principales
-  { const P = []; for (const [cl, w, c] of D.v) { if (!['trunk', 'primary', 'secondary', 'tertiary'].includes(cl) || w < 7.5) continue; for (let i = 0; i < c.length / 2 - 1; i++) { const x0 = c[2 * i], z0 = c[2 * i + 1], dx = c[2 * i + 2] - x0, dz = c[2 * i + 3] - z0, L = Math.hypot(dx, dz); if (L < 6) continue; const ux = dx / L, uz = dz / L, nx = -uz * 0.09, nz = ux * 0.09;
+  { const P = []; for (const [cl, w, c] of D.v) { if (!['trunk', 'primary', 'secondary', 'tertiary'].includes(cl) || w < 7.5 || enOrto(c[0], c[1])) continue; for (let i = 0; i < c.length / 2 - 1; i++) { const x0 = c[2 * i], z0 = c[2 * i + 1], dx = c[2 * i + 2] - x0, dz = c[2 * i + 3] - z0, L = Math.hypot(dx, dz); if (L < 6) continue; const ux = dx / L, uz = dz / L, nx = -uz * 0.09, nz = ux * 0.09;
       for (let d = 2; d + 3 < L; d += 7) { const a = d, b = d + 3.2; P.push(x0 + ux * a - nx, 1.345, z0 + uz * a - nz, x0 + ux * a + nx, 1.345, z0 + uz * a + nz, x0 + ux * b + nx, 1.345, z0 + uz * b + nz, x0 + ux * a - nx, 1.345, z0 + uz * a - nz, x0 + ux * b + nx, 1.345, z0 + uz * b + nz, x0 + ux * b - nx, 1.345, z0 + uz * b - nz); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < 0) nn.setY(i, -nn.getY(i));
     malla(g, new THREE.MeshStandardMaterial({ color: '#d9c35a', roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 })); }
